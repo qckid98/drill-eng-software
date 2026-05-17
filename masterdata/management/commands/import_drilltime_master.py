@@ -23,6 +23,7 @@ from masterdata.models import (
     ActivityCategoryL2,
     DrillingActivity,
     HoleSection,
+    HoursCalcMethod,
     MudType,
     PhaseType,
     RigSpec,
@@ -60,6 +61,59 @@ def guess_phase_type(l1_name: str) -> str:
         if kw in upper:
             return PhaseType.NON_DRILLING
     return PhaseType.DRILLING
+
+
+# Keywords to determine hours_calc_method from activity description.
+INTERVAL_ROP_KEYWORDS = (
+    "DRILLING FORMATION",
+)
+INTERVAL_ROP_L1_KEYWORDS = (
+    "DRILLING FORMATION",
+)
+RATE_BASED_KEYWORDS = (
+    "RIH CASING", "RUNNING CASING", "RUN CASING",
+    "POOH BIT", "POOH 36", "POOH 26", "POOH 17", "POOH 12", "POOH 8",
+    "RIH BIT", "RIH BHA",
+    "ROUND TRIP", "TRIP AND CLEAN",
+)
+RATE_BASED_L1_KEYWORDS = (
+    "POOH", "RIH BIT", "RIH CASING", "TRIP", "STAND UP",
+)
+
+
+def guess_calc_method(description: str, l1_name: str) -> str:
+    """Determine hours_calc_method from activity description.
+
+    - INTERVAL_ROP: activities that calculate hours from interval/ROP×24
+      Only "Drilling Formation" activities (actual formation drilling).
+    - RATE_BASED: activities that use operational rates (depth/stands/joints)
+      POOH, RIH, Trip, Running Casing, Stand Up activities.
+    - FIXED: everything else (static hours — Rig Up, Cement, Circulate, etc.)
+    """
+    upper = description.upper()
+    l1_upper = l1_name.upper()
+
+    # INTERVAL_ROP: only actual "Drilling Formation" activities
+    for kw in INTERVAL_ROP_KEYWORDS:
+        if kw in upper:
+            return HoursCalcMethod.INTERVAL_ROP
+
+    # Check L1 for drilling formation category
+    for kw in INTERVAL_ROP_L1_KEYWORDS:
+        if kw in l1_upper and "DRILLING FORMATION" in upper:
+            return HoursCalcMethod.INTERVAL_ROP
+
+    # RATE_BASED: POOH, RIH, Trip, Casing running
+    for kw in RATE_BASED_KEYWORDS:
+        if kw in upper:
+            return HoursCalcMethod.RATE_BASED
+
+    # Check L1 category for rate-based patterns
+    for kw in RATE_BASED_L1_KEYWORDS:
+        if kw == l1_upper or l1_upper.startswith(kw):
+            return HoursCalcMethod.RATE_BASED
+
+    return HoursCalcMethod.FIXED
 
 
 class Command(BaseCommand):
@@ -176,26 +230,38 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------
     # Tab 1.0 -> Activity library
     #
-    # Actual column layout (0-indexed):
-    #   col 3 (D)  = CATEGORY LEVEL #1 number
-    #   col 4 (E)  = CATEGORY LEVEL #1 name (only on header rows)
-    #   col 5 (F)  = CATEGORY LEVEL #2 number
-    #   col 6 (G)  = CATEGORY LEVEL #2 name (sub-category header rows)
-    #   col 7 (H)  = CATEGORY LEVEL #3 number
-    #   col 8 (I)  = Activity description (Level 3 / actual activity)
+    # Actual column layout (0-indexed from col A):
+    #   col 3 (D)  = CATEGORY LEVEL #1 number (integer: 1, 2, 3, ...)
+    #   col 4 (E)  = CATEGORY LEVEL #1 name (only on L1 header rows)
+    #   col 5 (F)  = CATEGORY LEVEL #2 number (integer: 101, 102, 201, ...)
+    #   col 6 (G)  = CATEGORY LEVEL #2 name / activity description
+    #   col 7 (H)  = CATEGORY LEVEL #3 number (integer: 40101, 40102, ...)
+    #   col 8 (I)  = CATEGORY LEVEL #3 description (sub-activity)
     #   col 13 (N) = CODE (e.g. '1b', '2b')
     #   col 15 (P) = HOLE SECTION size (e.g. 36, 26, 17.5, 12.25, 8.5, 6)
     #   col 23 (X) = DRILLING TIME (HRS) STD
-    #   col 25 (Z) = DRILLING TIME (HRS) TOTAL (STD + ADJUSTING)
+    #   col 24 (Y) = DRILLING TIME (HRS) ADJUSTING
+    #   col 25 (Z) = DRILLING TIME (HRS) TOTAL (STD + ADJUSTING, rounded)
     #
-    # Structure:
-    #   L1 (col E) = major phase (e.g. "DRILLING FORMATION & CEMENT")
-    #   L2 (col G) = sub-category (e.g. "Drilling Formation from Prev Shoe to Csg Point")
-    #   Activity (col I) = individual work item with hole section + hours
-    #                      (e.g. "Drilling Formation 17 1/2" to 734 m, ROP 200 m/days")
+    # Structure (from Excel calculated values):
+    #   L1 header row: col D has integer, col E has L1 name.
+    #       Due to merged cells, cols F-N also contain the L1 name text.
+    #       Detection: col D is a positive integer AND col E has text.
     #
-    # Some activities have no L3 (col I empty) -- in that case col G is the
-    # activity description itself (2-level structure).
+    #   L2 activity (flat, no sub-activities):
+    #       col F has L2 number (e.g. 101), col G has activity description.
+    #       Due to merged cells, cols H-M also contain the same text.
+    #       Has hours in col X or Y or Z.
+    #       Detection: col F is a number > 0, col D is empty/None.
+    #
+    #   L2 header (with sub-activities below):
+    #       Same as above but col Z = "---------" (no valid hours).
+    #       Sub-activities follow in L3 rows.
+    #
+    #   L3 sub-activity:
+    #       col H has L3 number (e.g. 40101), col I has description.
+    #       col P has hole section, col X/Y/Z has hours.
+    #       Detection: col H is a number > 0, col F is empty/None.
     # ------------------------------------------------------------------
     def _import_tab1(self, wb):
         sheet_name = None
@@ -214,10 +280,11 @@ class Command(BaseCommand):
         COL_L2_NUM = 5       # F
         COL_L2_NAME = 6      # G
         COL_L3_NUM = 7       # H
-        COL_L3_DESC = 8      # I  (activity description)
+        COL_L3_DESC = 8      # I  (sub-activity description)
         COL_CODE = 13         # N
         COL_HOLE_SECTION = 15 # P  (hole section size)
         COL_HOURS_STD = 23    # X
+        COL_HOURS_ADJ = 24    # Y
         COL_HOURS_TOTAL = 25  # Z
 
         l1_cache = {}      # name -> ActivityCategoryL1
@@ -235,7 +302,39 @@ class Command(BaseCommand):
         def _cell(row, idx):
             return row[idx] if idx < len(row) else None
 
-        for row in ws.iter_rows(min_row=4, values_only=True):
+        def _is_positive_number(val):
+            """Check if value is a positive number (int or float)."""
+            if val is None:
+                return False
+            if isinstance(val, (int, float)):
+                return val > 0
+            try:
+                return float(val) > 0
+            except (ValueError, TypeError):
+                return False
+
+        def _get_hours(row):
+            """Extract hours from TOTAL (Z), falling back to STD (X) + ADJ (Y)."""
+            total = _to_decimal(_cell(row, COL_HOURS_TOTAL))
+            if total is not None:
+                return total
+            std = _to_decimal(_cell(row, COL_HOURS_STD))
+            adj = _to_decimal(_cell(row, COL_HOURS_ADJ))
+            if std is not None and adj is not None:
+                return std + adj
+            if std is not None:
+                return std
+            if adj is not None:
+                return adj
+            return None
+
+        def _is_separator(val):
+            """Check if a cell value is a separator like '--------'."""
+            if val is None:
+                return False
+            return str(val).strip().startswith("---")
+
+        for row in ws.iter_rows(min_row=6, values_only=True):
             if not row:
                 continue
 
@@ -247,14 +346,13 @@ class Command(BaseCommand):
             l3_desc = _text(_cell(row, COL_L3_DESC))
             code = _text(_cell(row, COL_CODE))
             hole_size = _to_decimal(_cell(row, COL_HOLE_SECTION))
-            hours_std = _to_decimal(_cell(row, COL_HOURS_STD))
-            hours_total = _to_decimal(_cell(row, COL_HOURS_TOTAL))
+            hours = _get_hours(row)
 
-            # Use TOTAL hours if available, otherwise STD
-            hours = hours_total if hours_total is not None else hours_std
-
-            # --- L1 header row: has L1 name in col E, no L2/L3 desc ---
-            if l1_name_raw and not l2_name_raw and not l3_desc:
+            # --- L1 header row ---
+            # Detection: col D has a positive integer AND col E has text.
+            # In merged-cell rows, col G will also have the L1 name (same text),
+            # so we detect L1 by the presence of a number in col D.
+            if _is_positive_number(l1_num) and l1_name_raw:
                 current_l1_name = l1_name_raw
                 if current_l1_name not in l1_cache:
                     obj, _ = ActivityCategoryL1.objects.update_or_create(
@@ -269,27 +367,19 @@ class Command(BaseCommand):
                 l2_order = 0
                 continue
 
-            # --- L2 header row: has L2 name in col G, no L3 desc ---
-            if l2_name_raw and not l3_desc and current_l1 is not None:
-                current_l2_name = l2_name_raw
-                l2_key = (current_l1_name, current_l2_name)
-                if l2_key not in l2_cache:
-                    l2_obj, _ = ActivityCategoryL2.objects.update_or_create(
-                        parent=current_l1,
-                        name=current_l2_name[:250],
-                        defaults={"order": l2_order},
-                    )
-                    l2_cache[l2_key] = l2_obj
-                    l2_order += 1
-                current_l2 = l2_cache[l2_key]
+            if current_l1 is None:
                 continue
 
-            # --- Activity row (L3): has description in col I ---
-            if l3_desc and current_l1 is not None:
+            # --- L3 sub-activity row ---
+            # Detection: col H has a positive number, col F is empty/not a number.
+            # These are sub-activities under an L2 header.
+            if _is_positive_number(l3_num) and not _is_positive_number(l2_num):
+                if not l3_desc:
+                    continue
+
                 # Determine L2 parent
                 l2 = current_l2
                 if l2 is None:
-                    # Fallback: use L1 name as L2 (for activities without explicit L2)
                     fallback_name = current_l1_name or "(umum)"
                     l2_key = (current_l1_name, fallback_name)
                     if l2_key not in l2_cache:
@@ -301,13 +391,10 @@ class Command(BaseCommand):
                         l2_cache[l2_key] = l2_obj
                     l2 = l2_cache[l2_key]
 
-                # Build effective code
                 effective_code = code
-                if not effective_code and isinstance(l3_num, (int, float)):
-                    effective_code = str(int(l3_num))
-                elif not effective_code and isinstance(l2_num, (int, float)):
-                    effective_code = str(int(l2_num))
-                effective_code = (effective_code or "")[:20]
+                if not effective_code:
+                    effective_code = str(int(l3_num)) if isinstance(l3_num, (int, float)) else ""
+                effective_code = effective_code[:20]
 
                 obj, created = DrillingActivity.objects.update_or_create(
                     category_l2=l2,
@@ -316,6 +403,9 @@ class Command(BaseCommand):
                     defaults={
                         "default_hours": hours or Decimal("0"),
                         "phase_type": guess_phase_type(current_l1_name or ""),
+                        "hours_calc_method": guess_calc_method(
+                            l3_desc, current_l1_name or ""
+                        ),
                     },
                 )
                 if created:
@@ -323,19 +413,40 @@ class Command(BaseCommand):
                 else:
                     activities_updated += 1
 
-                # Link to hole section if col P has a value
                 if hole_size is not None:
                     try:
                         hs = HoleSection.objects.get(size_inch=hole_size)
                         obj.applies_to_hole_sections.add(hs)
                         hole_section_links += 1
                     except HoleSection.DoesNotExist:
-                        pass  # hole section not yet imported
+                        pass
                 continue
 
-            # --- 2-level activity: col G has desc but no col I (no L3) ---
-            if l2_name_raw and current_l1 is not None and hours is not None:
-                # This is an activity directly under L1 (no L2 sub-category)
+            # --- L2 row (col F has number) ---
+            # Could be either:
+            #   a) L2 header (has sub-activities below) — TOTAL col = "--------"
+            #   b) L2 flat activity (no sub-activities) — has valid hours
+            if _is_positive_number(l2_num) and l2_name_raw:
+                total_cell = _cell(row, COL_HOURS_TOTAL)
+
+                # Check if this is an L2 header (separator in TOTAL column)
+                if _is_separator(total_cell) and hours is None:
+                    # This is an L2 sub-category header
+                    current_l2_name = l2_name_raw
+                    l2_key = (current_l1_name, current_l2_name)
+                    if l2_key not in l2_cache:
+                        l2_obj, _ = ActivityCategoryL2.objects.update_or_create(
+                            parent=current_l1,
+                            name=current_l2_name[:250],
+                            defaults={"order": l2_order},
+                        )
+                        l2_cache[l2_key] = l2_obj
+                        l2_order += 1
+                    current_l2 = l2_cache[l2_key]
+                    continue
+
+                # This is a flat L2 activity (activity directly under L1)
+                # Use L1 name as the L2 parent category
                 fallback_name = current_l1_name or "(umum)"
                 l2_key = (current_l1_name, fallback_name)
                 if l2_key not in l2_cache:
@@ -348,9 +459,9 @@ class Command(BaseCommand):
                 l2 = l2_cache[l2_key]
 
                 effective_code = code
-                if not effective_code and isinstance(l2_num, (int, float)):
-                    effective_code = str(int(l2_num))
-                effective_code = (effective_code or "")[:20]
+                if not effective_code:
+                    effective_code = str(int(l2_num)) if isinstance(l2_num, (int, float)) else ""
+                effective_code = effective_code[:20]
 
                 obj, created = DrillingActivity.objects.update_or_create(
                     category_l2=l2,
@@ -359,6 +470,9 @@ class Command(BaseCommand):
                     defaults={
                         "default_hours": hours or Decimal("0"),
                         "phase_type": guess_phase_type(current_l1_name or ""),
+                        "hours_calc_method": guess_calc_method(
+                            l2_name_raw, current_l1_name or ""
+                        ),
                     },
                 )
                 if created:
