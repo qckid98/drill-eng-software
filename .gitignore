@@ -35,3 +35,6 @@ Thumbs.db
 *.log
 media/
 staticfiles/
+
+# Excel File
+.xlsx
