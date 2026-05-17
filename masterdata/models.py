@@ -16,6 +16,22 @@ class PhaseType(models.TextChoices):
     COMPLETION = "COMPLETION", "Completion"
 
 
+class HoursCalcMethod(models.TextChoices):
+    """How an activity's hours are determined.
+
+    FIXED: Static hours (e.g. "Rig Up 1500 HP" = 144 hrs always).
+    INTERVAL_ROP: Calculated as (interval_m / ROP_m_per_day) × 24.
+           Used by "Drilling Formation" activities.
+    RATE_BASED: Calculated from operational rates (depth, stands, joints).
+           Used by "RIH Casing", "POOH", "Trip" activities.
+    MANUAL: Engineer enters hours directly (no default).
+    """
+    FIXED = "FIXED", "Fixed hours"
+    INTERVAL_ROP = "INTERVAL_ROP", "Interval ÷ ROP × 24"
+    RATE_BASED = "RATE_BASED", "Rate-based calculation"
+    MANUAL = "MANUAL", "Manual entry"
+
+
 class HoleSection(models.Model):
     """One of the canonical hole sizes used in the casing design table."""
 
@@ -105,6 +121,12 @@ class DrillingActivity(models.Model):
     """
     Individual activity line from Tab 1.0 — the atomic unit of drilling work
     that shows up as a row inside a proposal's activity list.
+
+    Hours can be:
+    - FIXED: static default_hours (e.g. "Rig Up 1500 HP" = 144 hrs)
+    - INTERVAL_ROP: calculated as (interval / ROP) × 24
+    - RATE_BASED: calculated from operational rates (depth, stands, joints)
+    - MANUAL: engineer enters hours directly
     """
 
     category_l2 = models.ForeignKey(
@@ -114,7 +136,11 @@ class DrillingActivity(models.Model):
     description = models.CharField(max_length=500)
     default_hours = models.DecimalField(
         max_digits=8, decimal_places=2, default=0,
-        help_text="Baseline hours from Tab 1.0 STD column",
+        help_text="Baseline hours (used when calc_method=FIXED, or as fallback)",
+    )
+    hours_calc_method = models.CharField(
+        max_length=20, choices=HoursCalcMethod.choices, default=HoursCalcMethod.FIXED,
+        help_text="How hours are determined for this activity",
     )
     phase_type = models.CharField(
         max_length=20, choices=PhaseType.choices, default=PhaseType.DRILLING
