@@ -15,6 +15,7 @@ from django.urls import reverse
 from masterdata.models import (
     DrillingActivity,
     HoleSection,
+    HoursCalcMethod,
     MudType,
     RigSpec,
 )
@@ -29,6 +30,14 @@ class ProposalStatus(models.TextChoices):
     REJECTED = "REJECTED", "Rejected"
     REVISION = "REVISION", "Revision requested"
     TEMPLATE = "TEMPLATE", "Template"
+
+
+class SectionKind(models.TextChoices):
+    """Classification of a CasingSection matching Excel Tab 3.0 sub-sections."""
+    PRE_SPUD = "PRE_SPUD", "Pre Spud"
+    DRILLING = "DRILLING", "Drilling"
+    COMPLETION = "COMPLETION", "Completion"
+    RIG_RELEASE = "RIG_RELEASE", "Rig Release"
 
 
 class Proposal(models.Model):
@@ -160,7 +169,11 @@ class Proposal(models.Model):
 
 
 class CasingSection(models.Model):
-    """A single row in the casing design table (Section 3 of A.Proposal)."""
+    """A single row in the casing design table (Section 3 of A.Proposal).
+
+    Also used for Pre Spud and Rig Release phases which don't have a physical
+    hole section but still contribute drilling time to the proposal.
+    """
 
     proposal = models.ForeignKey(
         Proposal, on_delete=models.CASCADE, related_name="casing_sections"
@@ -168,11 +181,20 @@ class CasingSection(models.Model):
     order = models.PositiveIntegerField(default=0)
     hole_section = models.ForeignKey(
         HoleSection, on_delete=models.PROTECT, related_name="+",
+        null=True, blank=True,
+        help_text="Null for Pre Spud / Rig Release sections.",
+    )
+    section_kind = models.CharField(
+        max_length=20, choices=SectionKind.choices, default=SectionKind.DRILLING,
+        help_text="Section classification: Pre Spud, Drilling, Completion, or Rig Release.",
     )
     od_csg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     id_csg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     weight_lbs_ft = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
-    depth_m = models.DecimalField(max_digits=10, decimal_places=2)
+    depth_m = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Casing depth (mMD). Null for Pre Spud / Rig Release.",
+    )
     top_of_liner_m = models.DecimalField(
         "TOL (mMD)", max_digits=10, decimal_places=2, null=True, blank=True,
         help_text="Top of Liner (mMD). Isi hanya untuk liner, kosongkan untuk casing penuh.",
@@ -183,6 +205,10 @@ class CasingSection(models.Model):
     is_completion = models.BooleanField(
         default=False,
         help_text="Check if this row represents the completion phase (not dry hole).",
+    )
+    drilling_rate_m_per_day = models.DecimalField(
+        "Drilling Rate (m/day)", max_digits=10, decimal_places=2, default=0,
+        help_text="Input ROP from A.Proposal casing table (engineer input).",
     )
     notes = models.CharField(max_length=255, blank=True)
 
@@ -227,8 +253,9 @@ class CasingSection(models.Model):
     non_drilling_days = models.DecimalField(max_digits=8, decimal_places=3, default=0)
     completion_days = models.DecimalField(max_digits=8, decimal_places=3, default=0)
     total_days = models.DecimalField(max_digits=8, decimal_places=3, default=0)
-    drilling_rate_m_per_day = models.DecimalField(
-        max_digits=10, decimal_places=2, default=0
+    calculated_rate_m_per_day = models.DecimalField(
+        max_digits=10, decimal_places=2, default=0,
+        help_text="Calculated drilling rate = interval / drilling_days (output, not input).",
     )
 
     class Meta:
@@ -271,6 +298,15 @@ class ProposalActivity(models.Model):
     """
     An activity picked from the master library and assigned to a casing
     section. Replaces a row from the Excel Tab 2.0 sheet.
+
+    Hours determination follows Excel Tab 1.0 logic:
+    - FIXED activities: use default_hours from master (or hours_override)
+    - INTERVAL_ROP activities: calculated as interval/ROP×24 by calc.py
+    - RATE_BASED activities: calculated from operational rates by calc.py
+    - MANUAL activities: engineer must provide hours_override
+
+    adjusting_hours = additional time on top of calculated/default hours
+    (Excel col Y in Tab 1.0).
     """
 
     casing_section = models.ForeignKey(
@@ -282,7 +318,15 @@ class ProposalActivity(models.Model):
     order = models.PositiveIntegerField(default=0)
     hours_override = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True,
-        help_text="Leave blank to use the default hours from the master activity.",
+        help_text="Override calculated/default hours entirely. Takes precedence over everything.",
+    )
+    adjusting_hours = models.DecimalField(
+        max_digits=8, decimal_places=2, default=0,
+        help_text="Additional hours on top of STD hours (Excel Tab 1.0 col Y 'ADJUSTING').",
+    )
+    calculated_hours = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True,
+        help_text="Cached result of formula calculation (set by calc.py for INTERVAL_ROP/RATE_BASED).",
     )
     notes = models.CharField(max_length=255, blank=True)
 
@@ -294,9 +338,27 @@ class ProposalActivity(models.Model):
 
     @property
     def effective_hours(self) -> Decimal:
+        """Determine final hours for this activity.
+
+        Priority:
+        1. hours_override (engineer manually set total hours)
+        2. calculated_hours + adjusting_hours (for INTERVAL_ROP / RATE_BASED)
+        3. default_hours + adjusting_hours (for FIXED)
+        """
         if self.hours_override is not None:
             return self.hours_override
-        return self.activity.default_hours
+
+        base = Decimal("0")
+        calc_method = self.activity.hours_calc_method
+
+        if calc_method in (HoursCalcMethod.INTERVAL_ROP, HoursCalcMethod.RATE_BASED):
+            # Use cached calculated value (set by calc.py)
+            base = self.calculated_hours or Decimal("0")
+        else:
+            # FIXED or MANUAL: use master default
+            base = self.activity.default_hours or Decimal("0")
+
+        return base + (self.adjusting_hours or Decimal("0"))
 
     @property
     def effective_days(self) -> Decimal:
