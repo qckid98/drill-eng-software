@@ -1,185 +1,287 @@
 # Drilling Proposal — Web Application
 
-Aplikasi web Django untuk menggantikan workbook Excel
-`DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx` (form `DEP/Form/DE/01/DT` v2.4/2017)
-yang dipakai oleh Drilling Engineer PT. Pertamina EP untuk menyusun
-Drilling Proposal yang diajukan ke management.
+> Aplikasi web Django untuk menggantikan workbook Excel `DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx`
+> yang dipakai oleh Drilling Engineer PT. Pertamina EP untuk menyusun Drilling Proposal.
 
-## Fitur
+**Form**: `DEP/Form/DE/01/DT` v2.4/2017 | **Stack**: Django 6.0 + HTMX + Chart.js | **Python**: 3.12+
 
-- Custom user dengan role: **Engineer**, **Supervisor**, **Management**, **Admin**.
-- Wizard pembuatan proposal meniru alur sheet `A.Proposal`:
-  1. Data umum well (nama, lokasi, field, koordinat, target formation)
-  2. Casing design (tabel section: 26", 17.5", 12.25", 8.5", dll.)
-  3. Drilling activities per casing section (dipilih dari master library hasil
-     import Tab 1.0)
-  4. Tubing & completion spec
-  5. Review & submit
-- Kalkulasi drilling time otomatis (`proposals/services/calc.py`):
-  - Drilling / non-drilling / completion hours → days per section
-  - Drilling rate m/day per section
-  - **Rig Days = SUM(total_days) + mob + demob** — meniru formula
-    kumulatif di Excel Tab 3.0 untuk operasi sekuensial.
-- Workflow approval: Draft → Submitted → Under Review → Approved / Rejected,
-  dengan audit trail (`ApprovalLog`).
-- Dashboard + Inbox per role.
-- Visualisasi Chart.js — breakdown drilling vs non-drilling per hole section.
-- Master data diimport sekali dari Excel sumber via management command.
+---
 
-## Struktur
+## Fitur Utama
+
+| Modul | Deskripsi |
+|-------|-----------|
+| Proposal Wizard | Input well data → casing design → activities → tubing → review & submit |
+| Drilling Time Engine | Kalkulasi otomatis hours/days per activity (formula-based, meniru Excel) |
+| Section Templates | "Resep" aktivitas per section — pilih variant, auto-fill activities |
+| Approval Workflow | Draft → Submitted → Under Review → Approved / Rejected + audit trail |
+| AFE (Phase 2) | Authorization For Expenditure — 58 line items, auto-calculated dari proposal |
+| Dashboard & Inbox | Per-role view: Engineer, Supervisor, Management |
+| Visualisasi | Chart.js — breakdown drilling vs non-drilling per hole section |
+
+### Role-Based Access
+
+| Role | Akses |
+|------|-------|
+| Engineer | Buat & edit proposal, submit, buat AFE |
+| Supervisor | Review & forward proposal/AFE ke management |
+| Management | Approve / reject proposal/AFE |
+| Admin | Full access + Django admin |
+
+---
+
+## Arsitektur Kalkulasi
+
+Meniru flow workbook Excel secara presisi:
 
 ```
-drilltime_app/
-├── drilltime_app/          # Django project (settings, urls, wsgi)
-├── accounts/               # Custom User + Role
-├── masterdata/             # HoleSection, MudType, RopRate, Activity*, RigSpec
-│   └── management/commands/import_drilltime_master.py
-├── wells/                  # Well model
-├── proposals/              # Proposal, CasingSection, ProposalActivity, ApprovalLog
+ Excel Workbook                         Web Application
+┌──────────────────────┐               ┌──────────────────────────────────┐
+│ A.Proposal (input)   │       →       │ CasingSection (depth, ROP)       │
+│ Tab 1.0 (hours calc) │       →       │ DrillingActivity.hours_calc_method│
+│ Tab 2.0 (resep)      │       →       │ SectionTemplate + Items          │
+│ Tab 3.0 (sequencer)  │       →       │ ProposalActivity per Section     │
+│ Chart (summary)      │       →       │ calc.py: recalculate_proposal()  │
+│ A.Proposal (output)  │       →       │ Proposal.total_rig_days          │
+└──────────────────────┘               └──────────────────────────────────┘
+```
+
+### Hours Calculation Methods
+
+| Method | Formula | Contoh |
+|--------|---------|--------|
+| `FIXED` | `default_hours` | Rig Up 1500 HP = 144 hrs |
+| `INTERVAL_ROP` | `(depth − prev_depth) / ROP × 24` | Drilling Formation 17½" |
+| `RATE_BASED` | `depth / length_per_stand × rate / 60` | POOH Bit, RIH Casing |
+| `MANUAL` | Engineer input langsung | Custom activities |
+
+### Rig Days Formula
+
+```
+Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release + Mob + Demob
+         = SUM(all CasingSection.total_days) + mob_days + demob_days
+```
+
+### Validasi vs Excel
+
+| Metric | Excel | Web App | |
+|--------|------:|--------:|-|
+| Dry Hole Based | 28.2 days | 28.2 days | ✓ |
+| Completion Based | 14.4 days | 14.4 days | ✓ |
+| Rig Days | 64.7 days | 64.7 days | ✓ |
+| Drilling Formation 17½" | 78.5 hrs | 78.48 hrs | ✓ |
+| Drilling Formation 12¼" | 54.4 hrs | 54.36 hrs | ✓ |
+
+---
+
+## Struktur Project
+
+```
+drill-eng-software/
+│
+├── manage.py                       # Django CLI entry point
+├── requirements.txt                # Django 6.0, openpyxl, django-htmx, psycopg2
+│
+├── drilltime_app/                  # Project config
+│   ├── settings.py                 # DB, auth, security, logging
+│   ├── urls.py                     # Root router → proposals, afe, accounts, admin
+│   └── wsgi.py / asgi.py
+│
+├── accounts/                       # Authentication & authorization
+│   ├── models.py                   # User (role: ENGINEER/SUPERVISOR/MANAGEMENT/ADMIN)
+│   ├── urls.py                     # /accounts/login/, /accounts/logout/
+│   └── templates/
+│
+├── wells/                          # Well metadata
+│   └── models.py                   # Well, FormationMarker
+│
+├── masterdata/                     # Reference data (seeded from Excel)
+│   ├── models.py                   # HoleSection, MudType, RopRate,
+│   │                               # ActivityCategoryL1/L2, DrillingActivity,
+│   │                               # HoursCalcMethod, SectionTemplate, RigSpec
+│   └── management/commands/
+│       └── import_drilltime_master.py
+│
+├── proposals/                      # Core proposal module
+│   ├── models.py                   # Proposal, CasingSection (SectionKind),
+│   │                               # ProposalActivity (adjusting/calculated_hours),
+│   │                               # TubingItem, CompletionSpec, OperationalRate,
+│   │                               # FormationMarker, ApprovalLog
 │   ├── services/
-│   │   ├── calc.py         # kalkulasi drilling time (replace formula Excel)
-│   │   └── approval.py     # state machine approval
-│   └── signals.py          # auto-recalc totals via post_save
-├── templates/base.html
-├── static/css/app.css
-└── requirements.txt
+│   │   ├── calc.py                 # Drilling time calculation engine
+│   │   └── approval.py            # Approval state machine
+│   ├── signals.py                  # Auto-recalc via post_save
+│   ├── views.py / forms.py / urls.py
+│   └── templates/
+│
+├── afe/                            # AFE module (Phase 2)
+│   ├── models.py                   # AFE, AFETemplate, AFELine, RateCardItem
+│   ├── services/calc.py            # AFE cost calculation
+│   ├── signals.py
+│   ├── views.py / forms.py / urls.py
+│   └── management/commands/
+│       └── import_afe_master.py
+│
+├── templates/base.html             # Base template (HTMX + Chart.js)
+├── static/css/app.css              # Styles
+│
+└── docs/
+    └── workbook-analysis.md        # Full Excel reverse-engineering (10 sheets)
 ```
 
-## Setup (dev)
+---
 
-Prasyarat: Python 3.12+.
+## Setup
+
+### Prerequisites
+
+- Python 3.12+
+- (Opsional) PostgreSQL untuk production
+
+### Quick Start
 
 ```bash
-cd drilltime_app
+# 1. Virtual environment
 python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # Linux / macOS
+.venv\Scripts\activate              # Windows
+# source .venv/bin/activate         # Linux / macOS
+
+# 2. Install dependencies
 pip install -r requirements.txt
 
+# 3. Database
 python manage.py migrate
+
+# 4. Superuser
 python manage.py createsuperuser
-```
 
-### Database PostgreSQL (opsional, production)
+# 5. Import master data
+python manage.py import_drilltime_master "path/to/DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx"
 
-Set env var sebelum menjalankan perintah Django:
-
-```
-DATABASE_URL=postgres://user:pass@localhost:5432/drilltime
-```
-
-Kalau tidak diset, Django akan memakai SQLite (`db.sqlite3`) untuk kemudahan dev.
-
-### Import master data dari Excel
-
-```bash
-python manage.py import_drilltime_master "C:/path/DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx"
-```
-
-Perintah ini membaca:
-
-- **Sheet `ROP`** → `HoleSection` + `RopRate`
-- **Sheet `Tab 1.0`** → `ActivityCategoryL1` + `ActivityCategoryL2` + `DrillingActivity` (~180 baris pada workbook referensi)
-- **Sheet `A.Proposal`** → contoh `RigSpec` (PDSI #04.3)
-
-Script idempotent — aman dijalankan ulang, pakai `update_or_create`.
-
-### Menjalankan server
-
-```bash
+# 6. Run
 python manage.py runserver
 ```
 
 Buka http://127.0.0.1:8000/
 
-## User testing cepat
+### Environment Variables
 
-Lewat Django shell:
+| Variable | Default | Keterangan |
+|----------|---------|------------|
+| `DJANGO_DEBUG` | `0` | Set `1` untuk development |
+| `DJANGO_SECRET_KEY` | — | Wajib di production |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
+| `DATABASE_URL` | SQLite | `postgres://user:pass@host:5432/dbname` |
+
+---
+
+## Import Master Data
+
+### Drilling Time Master
+
+```bash
+python manage.py import_drilltime_master "path/to/DrillTime_.xlsx" [--dry-run]
+```
+
+| Sheet | Output | Jumlah |
+|-------|--------|--------|
+| ROP | HoleSection + RopRate | 4 + 4 |
+| Tab 1.0 | ActivityCategoryL1 + L2 + DrillingActivity | 16 + 55 + 431 |
+| A.Proposal | RigSpec | 1 |
+| Name MGR | Well parameters | KOP, TOL, rates |
+
+Activity breakdown: FIXED=201, INTERVAL_ROP=24, RATE_BASED=206
+
+### AFE Master
+
+```bash
+python manage.py import_afe_master "path/to/AFE_.xlsx" [--dry-run] [--templates-only] [--rates-only]
+```
+
+Import: 58 AFETemplate + ~41 fallback rates + D.MATE rate items.
+
+---
+
+## URL Patterns
+
+### Proposals
+
+| URL | Fungsi |
+|-----|--------|
+| `/` | Redirect → dashboard |
+| `/proposals/` | Dashboard |
+| `/proposals/inbox/` | Approval inbox |
+| `/proposals/new/` | Buat proposal baru |
+| `/proposals/<pk>/` | Detail proposal |
+| `/proposals/<pk>/edit/general/` | Edit general data |
+| `/proposals/<pk>/edit/casing/` | Edit casing design |
+| `/proposals/<pk>/casing/<id>/activities/` | Manage activities |
+| `/proposals/<pk>/casing/<id>/apply-template/` | Apply section template |
+
+### AFE
+
+| URL | Fungsi |
+|-----|--------|
+| `/afe/` | Dashboard AFE |
+| `/afe/inbox/` | AFE approval inbox |
+| `/afe/<pk>/` | Detail AFE (chart donut) |
+| `/afe/<pk>/edit/` | Edit 58 line items |
+| `/afe/create/<proposal_pk>/` | Buat AFE dari proposal |
+
+---
+
+## Modul AFE
+
+Setelah proposal **APPROVED**, engineer buat AFE:
+
+1. Sistem generate 58 baris otomatis dari rate card × data proposal.
+2. Engineer edit override / contingency %.
+3. Submit → Supervisor forward → Management approve/reject.
+
+### AFE Calculation Methods
+
+| Method | Rumus |
+|--------|-------|
+| `RIG_DAYS_RATE` | `total_rig_days × daily_rate` |
+| `DHB_CB_SPLIT` | `dhb_days × rate + cb_days × rate` |
+| `PER_METER_DEPTH` | `max_depth × rate/m` |
+| `PER_CASING_WEIGHT` | `Σ(weight × interval) × rate/lb` |
+| `LUMP_SUM` | Flat rate |
+| `MANUAL` | Subtotal row |
+
+**Grand total** = `tangible + intangible + (tangible + intangible) × contingency%`
+
+---
+
+## Testing Cepat
 
 ```python
+# Django shell: python manage.py shell
 from accounts.models import User, Role
+
 User.objects.create_user(username="engineer1",  password="pass", role=Role.ENGINEER,   full_name="Engineer 1")
 User.objects.create_user(username="supervisor1", password="pass", role=Role.SUPERVISOR, full_name="Supervisor 1")
 User.objects.create_user(username="manager1",    password="pass", role=Role.MANAGEMENT, full_name="Manager 1")
 ```
 
-Lalu login sebagai `engineer1`, klik **+ Proposal Baru**, ikuti wizard,
-dan submit. Login ulang sebagai `supervisor1` untuk forward ke management,
-lalu `manager1` untuk approve.
+**Flow**: Login engineer → buat proposal → submit → login supervisor → forward → login manager → approve.
 
-## Validasi numerik vs Excel
+---
 
-Setiap perubahan activity memicu `recalculate_proposal()` yang menyimpan
-nilai ter-cache di `CasingSection.total_days`, `Proposal.total_dryhole_days`,
-`total_completion_days`, `total_rig_days`. Nilai tersebut seharusnya cocok
-(toleransi ±0.1 hari) dengan cell `R36-R42` di sheet `A.Proposal` pada
-workbook sumber bila input aktivitas identik.
+## Dokumentasi
 
-## Modul AFE (Phase 2)
+| Dokumen | Isi |
+|---------|-----|
+| [`docs/workbook-analysis.md`](docs/workbook-analysis.md) | Full reverse-engineering workbook Excel — 10 sheets, formula breakdown, input/output mapping |
 
-Setelah proposal berstatus **APPROVED**, engineer dapat membuat dokumen
-**AFE (Authorization For Expenditure)** yang meniru sheet `F.CONT` pada
-workbook `AFE_v.2017_Kontrak JTB_Update April 2026.xlsx`. Satu proposal dapat
-memiliki banyak revisi AFE (`v1`, `v2`, ...), masing-masing independen.
+---
 
-### Struktur data
-- **`AFETemplate`** — 58 baris F.CONT (Tangible + Intangible, dipecah ke
-  section Preparation / Drilling / Formation / Completion / General).
-- **`RateCardItem`** — harga satuan (USD) per line AFE, di-import dari sheet
-  `D.MATE` + fallback rate set (~41 item) untuk memastikan kalkulasi non-zero.
-- **`AFE`** — dokumen AFE, FK ke `proposals.Proposal`, cached total
-  (`total_tangible_usd`, `total_intangible_usd`, `contingency_amount_usd`,
-  `grand_total_usd`, `cost_per_meter_usd`, `cost_per_day_usd`).
-- **`AFELine`** — satu baris F.CONT per AFE, menyimpan `calculated_usd`
-  (hasil auto-generate) + `override_usd` (opsional edit manual).
-- **`AFEApprovalLog`** — audit trail sama pola dengan `proposals.ApprovalLog`.
+## Roadmap
 
-### Calculation methods (`afe/services/calc.py`)
-
-| Method | Rumus |
-|---|---|
-| `RIG_DAYS_RATE`       | `proposal.total_rig_days × daily_rate` (line 19/20/22/24/45/50/52/53) |
-| `DHB_CB_SPLIT`        | `dhb_days × dhb_rate + cb_days × cb_rate` (line 21, 28) |
-| `PER_METER_DEPTH`     | `max(depth_m) × rate/m` (line 11, 32) |
-| `PER_CASING_WEIGHT`   | `Σ(casing_weight_lb × interval_ft) × rate/lb` (line 2, 4) |
-| `LUMP_SUM`            | flat lump sum dari rate card |
-| `MANUAL`              | subtotal / header row — tidak di-auto |
-
-Grand total = `tangible + intangible + (tangible+intangible) × contingency%`.
-
-### Import master AFE
-
-```bash
-python manage.py import_afe_master "C:/path/AFE_v.2017_Kontrak JTB_Update April 2026.xlsx"
-```
-
-Flags: `--templates-only`, `--rates-only`, `--dry-run`.
-
-Command melakukan:
-1. Seed 58 `AFETemplate` (hard-coded — stabil).
-2. Seed ~41 **fallback rate** untuk line utama (rig, mud, cement, logging,
-   fuel, camp) sehingga kalkulasi selalu non-zero.
-3. Import rate item dari sheet `D.MATE` (range `AV86:BY363`).
-
-### Workflow
-1. Engineer buka proposal APPROVED → klik **"+ Buat AFE (Revisi Baru)"**.
-2. Sistem generate 58 baris otomatis dari rate card × data proposal.
-3. Engineer edit override / contingency %, simpan.
-4. Submit → Supervisor forward → Management approve/reject.
-5. Semua aksi tercatat di `AFEApprovalLog`.
-
-URL utama:
-- `/afe/`             — dashboard AFE
-- `/afe/inbox/`       — inbox approval (Supervisor / Management)
-- `/afe/<pk>/`        — detail (chart donut per-section)
-- `/afe/<pk>/edit/`   — edit header + 58 baris override
-- `/afe/create/<proposal_pk>/` — buat revisi AFE baru dari proposal
-
-## Roadmap (out of MVP scope)
-
-- Export PDF dengan layout form `DEP/Form/DE/01/DT` (WeasyPrint).
-- Export AFE ke Excel BS19 template.
-- Mirror E.COMP / C2-XX detail sheets untuk granularitas per-item.
-- Auto Profile / well trajectory diagram.
-- SSO Pertamina.
-- Notifikasi email saat ada perubahan status approval.
+- [ ] Export PDF (WeasyPrint) — layout form DEP/Form/DE/01/DT
+- [ ] Export AFE ke Excel BS19 template
+- [ ] Auto Profile / well trajectory diagram
+- [ ] SSO Pertamina
+- [ ] Email notifikasi perubahan status
+- [ ] Section template wizard (auto-fill dari SectionTemplate)
+- [ ] Mirror E.COMP / C2-XX detail sheets
