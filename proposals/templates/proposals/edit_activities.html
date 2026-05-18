@@ -36,16 +36,23 @@
 
   <div class="card">
     <h2>Drilling Activities</h2>
-    <p class="sub">Pilih aktivitas dari library master (bersumber dari Tab 1.0 workbook Excel). Kosongkan <em>Hours Override</em> untuk memakai default dari master data.</p>
+    <p class="sub">Pilih aktivitas dari library master. <strong>Calc</strong> menunjukkan metode kalkulasi jam:
+      <code>F</code>=Fixed, <code>I</code>=Interval/ROP, <code>R</code>=Rate-based, <code>M</code>=Manual.
+      <em>Adjusting</em> = tambahan jam di atas kalkulasi otomatis. <em>Override</em> = ganti total jam sepenuhnya.</p>
 
+    <div style="overflow-x:auto;">
     <table class="table">
       <thead>
         <tr>
-          <th style="width:60px;">Urut</th>
+          <th style="width:50px;">Urut</th>
           <th>Aktivitas</th>
-          <th style="width:120px;">Jam override</th>
+          <th style="width:50px;">Calc</th>
+          <th style="width:100px;">Std/Calc Hrs</th>
+          <th style="width:100px;">Adjusting</th>
+          <th style="width:100px;">Override</th>
+          <th style="width:100px;">Effective</th>
           <th>Catatan</th>
-          <th style="width:60px;">Hapus</th>
+          <th style="width:50px;">Hapus</th>
         </tr>
       </thead>
       <tbody>
@@ -54,13 +61,36 @@
             {{ f.id }}
             <td>{{ f.order }}</td>
             <td>{{ f.activity }}</td>
+            <td style="text-align:center;">
+              {% if f.instance.activity_id %}
+                {% with cm=f.instance.activity.hours_calc_method %}
+                  {% if cm == "FIXED" %}<span title="Fixed hours">F</span>
+                  {% elif cm == "INTERVAL_ROP" %}<span title="Interval ÷ ROP × 24" style="color:#0066cc;font-weight:bold;">I</span>
+                  {% elif cm == "RATE_BASED" %}<span title="Rate-based" style="color:#cc6600;font-weight:bold;">R</span>
+                  {% else %}<span title="Manual">M</span>
+                  {% endif %}
+                {% endwith %}
+              {% endif %}
+            </td>
+            <td style="text-align:right;color:#666;">
+              {% if f.instance.pk and f.instance.activity_id %}
+                {% if f.instance.calculated_hours %}{{ f.instance.calculated_hours }}
+                {% else %}{{ f.instance.activity.default_hours }}
+                {% endif %}
+              {% endif %}
+            </td>
+            <td>{{ f.adjusting_hours }}</td>
             <td>{{ f.hours_override }}</td>
+            <td style="text-align:right;font-weight:bold;">
+              {% if f.instance.pk %}{{ f.instance.effective_hours }}{% endif %}
+            </td>
             <td>{{ f.notes }}</td>
             <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 
   <div class="card">

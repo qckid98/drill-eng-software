@@ -92,34 +92,35 @@
   <table class="table">
     <thead>
       <tr>
-        <th>#</th><th>Hole</th><th>OD</th><th>ID</th><th>Weight</th>
+        <th>#</th><th>Kind</th><th>Hole</th><th>OD</th><th>Weight</th>
         <th class="num">Depth (m)</th>
-        <th>SG</th><th>Casing</th>
+        <th>Mud</th><th>SG</th>
+        <th class="num">Rate (m/d)</th>
         <th class="num">Drilling (d)</th>
         <th class="num">Non-drill (d)</th>
-        <th class="num">Compl (d)</th>
         <th class="num">Total (d)</th>
-        <th class="num">Rate (m/d)</th>
-        <th>Mud</th><th></th>
+        <th>Section Type</th>
+        <th></th>
       </tr>
     </thead>
     <tbody>
     {% for s in sections %}
       <tr>
         <td>{{ s.order }}</td>
-        <td>{{ s.hole_section.label }}{% if s.is_completion %} <span class="status status-approved">C</span>{% endif %}</td>
+        <td>
+          <span class="status status-{{ s.section_kind|lower }}">{{ s.get_section_kind_display }}</span>
+        </td>
+        <td>{% if s.hole_section %}{{ s.hole_section.label }}{% else %}—{% endif %}</td>
         <td>{{ s.od_csg|default:"-" }}</td>
-        <td>{{ s.id_csg|default:"-" }}</td>
         <td>{{ s.weight_lbs_ft|default:"-" }}</td>
-        <td class="num">{{ s.depth_m }}</td>
-        <td>{{ s.sg_from|default:"" }}{% if s.sg_from %}-{{ s.sg_to|default:"" }}{% endif %}</td>
-        <td>{{ s.casing_type|default:"" }} {{ s.thread|default:"" }} {{ s.range_spec|default:"" }}</td>
+        <td class="num">{{ s.depth_m|default:"-" }}</td>
+        <td>{{ s.mud_type|default:"-" }}</td>
+        <td>{{ s.sg_from|default:"" }}{% if s.sg_from %}–{{ s.sg_to|default:"" }}{% endif %}</td>
+        <td class="num">{{ s.drilling_rate_m_per_day|default:"-" }}</td>
         <td class="num">{{ s.drilling_days }}</td>
         <td class="num">{{ s.non_drilling_days }}</td>
-        <td class="num">{{ s.completion_days }}</td>
         <td class="num"><strong>{{ s.total_days }}</strong></td>
-        <td class="num">{{ s.drilling_rate_m_per_day }}</td>
-        <td>{{ s.mud_type|default:"-" }}</td>
+        <td class="sub">{{ s.section_type|default:"-" }}</td>
         <td>
           {% if can_edit %}
             <a class="btn btn-sm" href="{% url 'proposals:casing_activities' proposal.pk s.pk %}">Activities</a>
@@ -129,10 +130,10 @@
 
       {% if s.activities.count %}
       <tr>
-        <td colspan="15" style="padding: 0;">
+        <td colspan="14" style="padding: 0;">
           <table class="table table-compact" style="margin:0;">
             <thead>
-              <tr><th>Aktivitas</th><th>Kategori</th><th>Tipe</th><th class="num">Jam</th><th class="num">Hari</th></tr>
+              <tr><th>Aktivitas</th><th>Kategori</th><th>Tipe</th><th>Calc</th><th class="num">Jam</th><th class="num">Adj</th><th class="num">Total Jam</th><th class="num">Hari</th></tr>
             </thead>
             <tbody>
               {% for a in s.activities.all %}
@@ -140,7 +141,16 @@
                 <td>{{ a.activity.description }}</td>
                 <td class="sub">{{ a.activity.category_l2.parent.name }}</td>
                 <td>{{ a.activity.get_phase_type_display }}</td>
-                <td class="num">{{ a.effective_hours }}</td>
+                <td style="text-align:center;">
+                  {% with cm=a.activity.hours_calc_method %}
+                    {% if cm == "FIXED" %}F{% elif cm == "INTERVAL_ROP" %}<strong style="color:#0066cc;">I</strong>{% elif cm == "RATE_BASED" %}<strong style="color:#cc6600;">R</strong>{% else %}M{% endif %}
+                  {% endwith %}
+                </td>
+                <td class="num" style="color:#666;">
+                  {% if a.calculated_hours %}{{ a.calculated_hours }}{% else %}{{ a.activity.default_hours }}{% endif %}
+                </td>
+                <td class="num" style="color:#666;">{% if a.adjusting_hours %}+{{ a.adjusting_hours }}{% endif %}</td>
+                <td class="num"><strong>{{ a.effective_hours }}</strong></td>
                 <td class="num">{{ a.effective_days }}</td>
               </tr>
               {% endfor %}
@@ -150,7 +160,7 @@
       </tr>
       {% endif %}
     {% empty %}
-      <tr><td colspan="15" class="sub" style="text-align:center; padding:16px;">Belum ada casing section. <a href="{% url 'proposals:edit_casing' proposal.pk %}">Tambah sekarang</a>.</td></tr>
+      <tr><td colspan="14" class="sub" style="text-align:center; padding:16px;">Belum ada casing section. <a href="{% url 'proposals:edit_casing' proposal.pk %}">Tambah sekarang</a>.</td></tr>
     {% endfor %}
     </tbody>
   </table>

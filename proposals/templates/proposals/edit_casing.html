@@ -10,12 +10,13 @@
 
   <div class="card">
     <h2>Casing Sections</h2>
-    <p class="sub">Urutkan dari section paling atas (permukaan) ke paling dalam. Top of Liner (mMD) hanya diisi untuk casing liner — kosongkan untuk casing penuh.</p>
+    <p class="sub">Urutkan dari section paling atas (permukaan) ke paling dalam. Pilih <strong>Section Kind</strong> untuk menentukan tipe section (Pre Spud, Drilling, Completion, Rig Release). <strong>Drilling Rate</strong> diisi untuk menghitung hours otomatis pada aktivitas Drilling Formation.</p>
+    <div style="overflow-x:auto;">
     <table class="table">
       <thead>
         <tr>
-          <th>Order</th><th>Hole</th><th>OD csg</th><th>ID csg</th><th>Weight</th>
-          <th>Depth (m)</th><th>Top of Liner (mMD)</th><th>Mud</th><th>SG from</th><th>SG to</th><th>Completion?</th><th>Catatan</th><th>Hapus</th>
+          <th>Order</th><th>Kind</th><th>Hole</th><th>OD csg</th><th>ID csg</th><th>Weight</th>
+          <th>Depth (m)</th><th>TOL (mMD)</th><th>Rate (m/day)</th><th>Mud</th><th>SG from</th><th>SG to</th><th>Section Type</th><th>Catatan</th><th>Hapus</th>
         </tr>
       </thead>
       <tbody>
@@ -23,22 +24,25 @@
         <tr>
           {{ f.id }}
           <td>{{ f.order }}</td>
+          <td>{{ f.section_kind }}</td>
           <td>{{ f.hole_section }}</td>
           <td>{{ f.od_csg }}</td>
           <td>{{ f.id_csg }}</td>
           <td>{{ f.weight_lbs_ft }}</td>
           <td>{{ f.depth_m }}</td>
           <td>{{ f.top_of_liner_m }}</td>
+          <td>{{ f.drilling_rate_m_per_day }}</td>
           <td>{{ f.mud_type }}</td>
           <td>{{ f.sg_from }}</td>
           <td>{{ f.sg_to }}</td>
-          <td>{{ f.is_completion }}</td>
+          <td>{{ f.section_type }}</td>
           <td>{{ f.notes }}</td>
           <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 
   <div style="display:flex; gap:8px; justify-content:flex-end;">

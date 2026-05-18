@@ -7,6 +7,7 @@ from masterdata.models import (
     ActivityCategoryL2,
     DrillingActivity,
     HoleSection,
+    HoursCalcMethod,
     MudType,
     RigSpec,
 )
@@ -67,8 +68,9 @@ class CasingSectionForm(forms.ModelForm):
     class Meta:
         model = CasingSection
         fields = [
-            "order", "hole_section", "od_csg", "id_csg", "weight_lbs_ft",
-            "depth_m", "top_of_liner_m", "mud_type", "is_completion", "notes",
+            "order", "section_kind", "hole_section", "od_csg", "id_csg",
+            "weight_lbs_ft", "depth_m", "top_of_liner_m", "mud_type",
+            "drilling_rate_m_per_day", "is_completion", "notes",
             "sg_from", "sg_to", "casing_type", "pounder", "thread",
             "range_spec", "section_type",
         ]
@@ -78,6 +80,7 @@ class CasingSectionForm(forms.ModelForm):
             "weight_lbs_ft": NUMBER_INPUT,
             "depth_m": NUMBER_INPUT,
             "top_of_liner_m": NUMBER_INPUT,
+            "drilling_rate_m_per_day": NUMBER_INPUT,
             "sg_from": NUMBER_INPUT,
             "sg_to": NUMBER_INPUT,
             "pounder": NUMBER_INPUT,
@@ -99,9 +102,10 @@ CasingSectionFormSet = forms.inlineformset_factory(
 class ProposalActivityForm(forms.ModelForm):
     class Meta:
         model = ProposalActivity
-        fields = ["order", "activity", "hours_override", "notes"]
+        fields = ["order", "activity", "hours_override", "adjusting_hours", "notes"]
         widgets = {
             "hours_override": NUMBER_INPUT,
+            "adjusting_hours": NUMBER_INPUT,
             "notes": TEXT_INPUT,
         }
 
