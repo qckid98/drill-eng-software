@@ -38,3 +38,6 @@ staticfiles/
 
 # Excel File
 .xlsx
+
+# Local scripts
+run.bat
