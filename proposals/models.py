@@ -284,6 +284,7 @@ class CasingSection(models.Model):
         prev = (
             CasingSection.objects
             .filter(proposal=self.proposal, order__lt=self.order)
+            .exclude(depth_m__isnull=True)
             .order_by("-order")
             .first()
         )
@@ -291,6 +292,8 @@ class CasingSection(models.Model):
 
     @property
     def interval_length_m(self) -> Decimal:
+        if not self.depth_m:
+            return Decimal("0")
         return max(Decimal("0"), self.depth_m - self.previous_depth)
 
 
