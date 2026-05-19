@@ -178,7 +178,10 @@ def proposal_detail(request, pk):
     sections = proposal.casing_sections.prefetch_related("activities__activity").all()
 
     # Build chart series
-    chart_labels = [str(s.hole_section.label) for s in sections]
+    chart_labels = [
+        str(s.hole_section.label) if s.hole_section else s.get_section_kind_display()
+        for s in sections
+    ]
     chart_drilling = [float(s.drilling_days) for s in sections]
     chart_non_drilling = [float(s.non_drilling_days) for s in sections]
     chart_completion = [float(s.completion_days) for s in sections]
@@ -192,7 +195,7 @@ def proposal_detail(request, pk):
         cum_days.append(round(running_days, 2))
         cum_depth.append(round(float(s.previous_depth), 2))
         running_days += float(s.total_days)
-        running_depth = float(s.depth_m)
+        running_depth = float(s.depth_m) if s.depth_m else running_depth
         cum_days.append(round(running_days, 2))
         cum_depth.append(round(running_depth, 2))
 
