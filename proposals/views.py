@@ -343,23 +343,19 @@ def proposal_edit_tubing(request, pk):
     if request.method == "POST":
         tubing_fs = TubingSpecFormSet(request.POST, instance=proposal, prefix="tubing")
         marker_fs = FormationMarkerFormSet(request.POST, instance=proposal.well, prefix="marker")
-        range_fs = TubeLengthRangeFormSet(request.POST, instance=proposal, prefix="range")
-        if tubing_fs.is_valid() and marker_fs.is_valid() and range_fs.is_valid():
+        if tubing_fs.is_valid() and marker_fs.is_valid():
             tubing_fs.save()
             marker_fs.save()
-            range_fs.save()
-            messages.success(request, "Tubing, formation markers, dan tube length ranges disimpan.")
+            messages.success(request, "Tubing dan formation markers disimpan.")
             return redirect("proposals:detail", pk=pk)
     else:
         tubing_fs = TubingSpecFormSet(instance=proposal, prefix="tubing")
         marker_fs = FormationMarkerFormSet(instance=proposal.well, prefix="marker")
-        range_fs = TubeLengthRangeFormSet(instance=proposal, prefix="range")
 
     return render(request, "proposals/edit_tubing.html", {
         "proposal": proposal,
         "tubing_formset": tubing_fs,
         "marker_formset": marker_fs,
-        "range_formset": range_fs,
     })
 
 
@@ -401,19 +397,24 @@ def proposal_edit_rates(request, pk):
 
     # Auto-seed defaults if no rates exist yet (engineer sees pre-filled form)
     _seed_default_rates(proposal)
+    _seed_default_tube_lengths(proposal)
 
     if request.method == "POST":
-        formset = OperationalRateFormSet(request.POST, instance=proposal)
-        if formset.is_valid():
-            formset.save()
-            messages.success(request, "Operational rates disimpan.")
+        rate_fs = OperationalRateFormSet(request.POST, instance=proposal, prefix="rate")
+        range_fs = TubeLengthRangeFormSet(request.POST, instance=proposal, prefix="range")
+        if rate_fs.is_valid() and range_fs.is_valid():
+            rate_fs.save()
+            range_fs.save()
+            messages.success(request, "Operational rates dan tube lengths disimpan.")
             return redirect("proposals:detail", pk=pk)
     else:
-        formset = OperationalRateFormSet(instance=proposal)
+        rate_fs = OperationalRateFormSet(instance=proposal, prefix="rate")
+        range_fs = TubeLengthRangeFormSet(instance=proposal, prefix="range")
 
-    return render(request, "proposals/edit_simple.html", {
-        "proposal": proposal, "formset": formset,
-        "section_title": "Operational Rates",
+    return render(request, "proposals/edit_rates.html", {
+        "proposal": proposal,
+        "rate_formset": rate_fs,
+        "range_formset": range_fs,
     })
 
 

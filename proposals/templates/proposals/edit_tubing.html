@@ -56,28 +56,6 @@
     </table>
   </div>
 
-  {# ---- Tube Length Ranges ---- #}
-  <div class="card">
-    <h2>Average Tube Length per Range</h2>
-    <p class="sub">Rata-rata panjang tabung per rentang (R-1, R-2, R-3, SP).</p>
-    {{ range_formset.management_form }}
-    <table class="table">
-      <thead>
-        <tr><th>Label</th><th>Avg length (m)</th><th>Hapus</th></tr>
-      </thead>
-      <tbody>
-        {% for f in range_formset %}
-        <tr>
-          {{ f.id }}
-          <td>{{ f.label }}</td>
-          <td>{{ f.avg_length_m }}</td>
-          <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-
   <div style="display:flex; gap:8px; justify-content:flex-end;">
     <a href="{% url 'proposals:detail' proposal.pk %}" class="btn">Batal</a>
     <button class="btn btn-primary">Simpan</button>

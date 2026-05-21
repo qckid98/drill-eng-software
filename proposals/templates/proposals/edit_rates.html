@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Rates & Tube Lengths — {{ proposal.doc_number }}{% endblock %}
+{% block content %}
+<h1 class="page-title">{{ proposal.doc_number }} — Dimention & Operation Rate</h1>
+{% include "proposals/_wizard_nav.html" with step="rates" %}
+
+<form method="post" class="form">
+  {% csrf_token %}
+
+  {# ---- Operational Rates ---- #}
+  <div class="card">
+    <h2>Dimention & Operation Rate</h2>
+    <p class="sub">Default sudah terisi. Edit sesuai kebutuhan proposal ini. 1 stand = 3 joints.</p>
+    {{ rate_formset.management_form }}
+    <table class="table">
+      <thead>
+        <tr><th>Urut</th><th>Parameter</th><th>Value</th><th>Unit</th><th>Hapus</th></tr>
+      </thead>
+      <tbody>
+        {% for f in rate_formset %}
+        <tr>
+          {{ f.id }}
+          <td>{{ f.order }}</td>
+          <td>{{ f.rate_name }}</td>
+          <td>{{ f.value }}</td>
+          <td>{{ f.unit }}</td>
+          <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {# ---- Tube Length Ranges ---- #}
+  <div class="card">
+    <h2>Average of Tube Length</h2>
+    <p class="sub">Rata-rata panjang tabung per range (R-1, R-2, R-3, SP). Default sudah terisi.</p>
+    {{ range_formset.management_form }}
+    <table class="table">
+      <thead>
+        <tr><th>Label</th><th>Avg length (m)</th><th>Hapus</th></tr>
+      </thead>
+      <tbody>
+        {% for f in range_formset %}
+        <tr>
+          {{ f.id }}
+          <td>{{ f.label }}</td>
+          <td>{{ f.avg_length_m }}</td>
+          <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div style="display:flex; gap:8px; justify-content:flex-end;">
+    <a href="{% url 'proposals:detail' proposal.pk %}" class="btn">Batal</a>
+    <button class="btn btn-primary">Simpan</button>
+  </div>
+</form>
+{% endblock %}
