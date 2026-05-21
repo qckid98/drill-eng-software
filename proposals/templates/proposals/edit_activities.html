@@ -1,9 +1,9 @@
 {% extends "base.html" %}
-{% block title %}Aktivitas {{ section.hole_section }} — {{ proposal.doc_number }}{% endblock %}
+{% block title %}Aktivitas {{ section.get_section_kind_display }} — {{ proposal.doc_number }}{% endblock %}
 {% block content %}
 <h1 class="page-title">
-  {{ proposal.doc_number }} — Aktivitas {{ section.hole_section.label }}
-  <span class="sub" style="font-size:13px;">(interval {{ section.previous_depth }}–{{ section.depth_m }} m)</span>
+  {{ proposal.doc_number }} — Aktivitas {% if section.hole_section %}{{ section.hole_section.label }}{% else %}{{ section.get_section_kind_display }}{% endif %}
+  {% if section.depth_m %}<span class="sub" style="font-size:13px;">(interval {{ section.previous_depth }}–{{ section.depth_m }} m)</span>{% endif %}
 </h1>
 {% include "proposals/_wizard_nav.html" with step="activities" section=section %}
 

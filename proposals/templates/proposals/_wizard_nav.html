@@ -3,9 +3,10 @@
   <a href="{% url 'proposals:edit_general' proposal.pk %}" class="{% if step == 'general' %}active{% endif %}">1. Umum</a>
   <a href="{% url 'proposals:edit_casing' proposal.pk %}" class="{% if step == 'casing' %}active{% endif %}">2. Casing Design</a>
   {% for s in proposal.casing_sections.all %}
-    <a href="{% url 'proposals:casing_activities' proposal.pk s.pk %}" class="{% if step == 'activities' and section.pk == s.pk %}active{% endif %}">↳ {{ s.hole_section.label }}</a>
+    <a href="{% url 'proposals:casing_activities' proposal.pk s.pk %}" class="{% if step == 'activities' and section.pk == s.pk %}active{% endif %}">↳ {% if s.hole_section %}{{ s.hole_section.label }}{% else %}{{ s.get_section_kind_display }}{% endif %}</a>
   {% endfor %}
-  <a href="{% url 'proposals:edit_tubing' proposal.pk %}" class="{% if step == 'tubing' %}active{% endif %}">3. Tubing</a>
-  <a href="{% url 'proposals:edit_completion' proposal.pk %}" class="{% if step == 'completion' %}active{% endif %}">4. Completion</a>
-  <a href="{% url 'proposals:detail' proposal.pk %}" class="{% if step == 'review' %}active{% endif %}">5. Review & Submit</a>
+  <a href="{% url 'proposals:edit_tubing' proposal.pk %}" class="{% if step == 'tubing' %}active{% endif %}">3. Tubing & Markers</a>
+  <a href="{% url 'proposals:edit_rates' proposal.pk %}" class="{% if step == 'rates' %}active{% endif %}">4. Rates</a>
+  <a href="{% url 'proposals:edit_completion' proposal.pk %}" class="{% if step == 'completion' %}active{% endif %}">5. Completion</a>
+  <a href="{% url 'proposals:detail' proposal.pk %}" class="{% if step == 'review' %}active{% endif %}">6. Review & Submit</a>
 </nav>
