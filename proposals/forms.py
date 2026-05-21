@@ -65,10 +65,16 @@ class ProposalGeneralForm(forms.ModelForm):
 
 
 class CasingSectionForm(forms.ModelForm):
+    hole_size_inch = forms.DecimalField(
+        required=False, max_digits=6, decimal_places=3,
+        widget=NUMBER_INPUT,
+        help_text="Hole size in inches (e.g. 26, 17.5, 12.25, 8.5)",
+    )
+
     class Meta:
         model = CasingSection
         fields = [
-            "order", "section_kind", "hole_section", "od_csg", "id_csg",
+            "order", "section_kind", "hole_size_inch", "od_csg", "id_csg",
             "weight_lbs_ft", "depth_m", "top_of_liner_m", "mud_type",
             "drilling_rate_m_per_day", "is_completion", "notes",
             "sg_from", "sg_to", "casing_type", "pounder", "thread",
@@ -90,6 +96,30 @@ class CasingSectionForm(forms.ModelForm):
             "range_spec": TEXT_INPUT,
             "section_type": TEXT_INPUT,
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Pre-fill hole_size_inch from existing hole_section
+        if self.instance and self.instance.hole_section_id:
+            self.fields["hole_size_inch"].initial = self.instance.hole_section.size_inch
+
+    def clean(self):
+        cleaned = super().clean()
+        size = cleaned.get("hole_size_inch")
+        if size:
+            # Auto get-or-create HoleSection from size input
+            from masterdata.models import HoleSection
+            label = f'{size.normalize():f}"'
+            order_value = max(0, int((100 - size) * 10))
+            hs, _ = HoleSection.objects.get_or_create(
+                size_inch=size,
+                defaults={"label": label, "order": order_value},
+            )
+            cleaned["hole_section"] = hs
+            self.instance.hole_section = hs
+        else:
+            self.instance.hole_section = None
+        return cleaned
 
 
 CasingSectionFormSet = forms.inlineformset_factory(
