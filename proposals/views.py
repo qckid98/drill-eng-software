@@ -395,15 +395,18 @@ def casing_activities(request, pk, section_id):
     except PermissionError as exc:
         return HttpResponseForbidden(str(exc))
 
-    # Build formset with activities filtered by this section's hole size
-    ActivityFormSet = _make_activity_formset(hole_section=section.hole_section)
+    # Build formset with activities filtered by this section's hole size and kind
+    ActivityFormSet = _make_activity_formset(
+        hole_section=section.hole_section,
+        section_kind=section.section_kind,
+    )
 
     if request.method == "POST":
         formset = ActivityFormSet(request.POST, instance=section)
         if formset.is_valid():
             formset.save()
             recalculate_proposal(proposal)
-            messages.success(request, f"Aktivitas untuk section {section.hole_section} disimpan.")
+            messages.success(request, f"Aktivitas untuk section {section.get_section_kind_display()} disimpan.")
             return redirect("proposals:casing_activities", pk=pk, section_id=section_id)
     else:
         formset = ActivityFormSet(instance=section)

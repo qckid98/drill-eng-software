@@ -19,6 +19,7 @@ from .models import (
     OperationalRate,
     Proposal,
     ProposalActivity,
+    SectionKind,
     TubeLengthRange,
     TubingItem,
 )
@@ -109,26 +110,58 @@ class ProposalActivityForm(forms.ModelForm):
             "notes": TEXT_INPUT,
         }
 
-    def __init__(self, *args, hole_section=None, **kwargs):
+    def __init__(self, *args, hole_section=None, section_kind=None, **kwargs):
         super().__init__(*args, **kwargs)
-        if hole_section is not None:
-            # Show activities that either:
-            # 1. Have no hole_section restriction (generic), OR
-            # 2. Are linked to this specific hole section
-            self.fields["activity"].queryset = (
-                DrillingActivity.objects.filter(
+        qs = DrillingActivity.objects.all()
+
+        # Filter by section_kind first (most restrictive)
+        if section_kind == SectionKind.PRE_SPUD:
+            # Pre Spud: RIG UP/DOWN, MOVING, PREPARATION, ENDURANCE, BOP, WELLHEAD
+            pre_spud_l1 = [
+                "RIG UP", "RIG DOWN", "MOVING", "PREPARATION",
+                "BOP", "WELLHEAD", "DRILLING FORMATION", "CIRCULATING",
+                "POOH", "RIH", "CEMENTING", "OTHERS", "TRIP",
+            ]
+            q_filter = db_models.Q()
+            for kw in pre_spud_l1:
+                q_filter |= db_models.Q(category_l2__parent__name__icontains=kw)
+            qs = qs.filter(q_filter)
+
+        elif section_kind == SectionKind.COMPLETION:
+            # Completion: only COMPLETION phase activities
+            from masterdata.models import PhaseType
+            qs = qs.filter(phase_type=PhaseType.COMPLETION)
+
+        elif section_kind == SectionKind.RIG_RELEASE:
+            # Rig Release: only RIG RELEASE category
+            qs = qs.filter(category_l2__parent__name__icontains="RIG RELEASE")
+
+        elif section_kind == SectionKind.DRILLING:
+            # Drilling: filter by hole section + generic activities
+            if hole_section is not None:
+                qs = qs.filter(
                     db_models.Q(applies_to_hole_sections__isnull=True)
                     | db_models.Q(applies_to_hole_sections=hole_section)
                 ).distinct()
-            )
+
+        else:
+            # Fallback: filter by hole section if available
+            if hole_section is not None:
+                qs = qs.filter(
+                    db_models.Q(applies_to_hole_sections__isnull=True)
+                    | db_models.Q(applies_to_hole_sections=hole_section)
+                ).distinct()
+
+        self.fields["activity"].queryset = qs
 
 
-def _make_activity_formset(hole_section=None):
-    """Create a ProposalActivityFormSet that filters activities by hole section."""
+def _make_activity_formset(hole_section=None, section_kind=None):
+    """Create a ProposalActivityFormSet that filters activities by hole section and kind."""
 
     class _Form(ProposalActivityForm):
         def __init__(self, *args, **kwargs):
             kwargs["hole_section"] = hole_section
+            kwargs["section_kind"] = section_kind
             super().__init__(*args, **kwargs)
 
     return forms.inlineformset_factory(
