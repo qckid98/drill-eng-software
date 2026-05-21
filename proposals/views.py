@@ -41,6 +41,10 @@ def _seed_default_rates(proposal):
     from decimal import Decimal
     from .models import OperationalRate
 
+    # Only seed if proposal has no rates yet
+    if proposal.operational_rates.exists():
+        return
+
     defaults = [
         (1, "LENGTH PER STAND", Decimal("28.5"), "MTR"),
         (2, "RATE FOR RIH/POOH BHA & TBG", Decimal("7.0"), "MIN/STDS"),
@@ -49,9 +53,9 @@ def _seed_default_rates(proposal):
         (5, "LENGTH PER JOINT", Decimal("9.5"), "MTR/JTS"),
     ]
     for order, name, value, unit in defaults:
-        OperationalRate.objects.get_or_create(
-            proposal=proposal, rate_name=name,
-            defaults={"order": order, "value": value, "unit": unit},
+        OperationalRate.objects.create(
+            proposal=proposal, order=order,
+            rate_name=name, value=value, unit=unit,
         )
 
 
@@ -60,6 +64,10 @@ def _seed_default_tube_lengths(proposal):
     from decimal import Decimal
     from .models import TubeLengthRange
 
+    # Only seed if proposal has no tube lengths yet
+    if proposal.tube_length_ranges.exists():
+        return
+
     defaults = [
         ("R-1", Decimal("8.25")),
         ("R-2", Decimal("9.5")),
@@ -67,9 +75,8 @@ def _seed_default_tube_lengths(proposal):
         ("SP", Decimal("6")),
     ]
     for label, avg_length in defaults:
-        TubeLengthRange.objects.get_or_create(
-            proposal=proposal, label=label,
-            defaults={"avg_length_m": avg_length},
+        TubeLengthRange.objects.create(
+            proposal=proposal, label=label, avg_length_m=avg_length,
         )
 
 
@@ -330,6 +337,9 @@ def proposal_edit_tubing(request, pk):
     except PermissionError as exc:
         return HttpResponseForbidden(str(exc))
 
+    # Auto-seed default tube length ranges if none exist
+    _seed_default_tube_lengths(proposal)
+
     if request.method == "POST":
         tubing_fs = TubingSpecFormSet(request.POST, instance=proposal, prefix="tubing")
         marker_fs = FormationMarkerFormSet(request.POST, instance=proposal.well, prefix="marker")
@@ -388,6 +398,9 @@ def proposal_edit_rates(request, pk):
         _require_edit(request.user, proposal)
     except PermissionError as exc:
         return HttpResponseForbidden(str(exc))
+
+    # Auto-seed defaults if no rates exist yet (engineer sees pre-filled form)
+    _seed_default_rates(proposal)
 
     if request.method == "POST":
         formset = OperationalRateFormSet(request.POST, instance=proposal)
