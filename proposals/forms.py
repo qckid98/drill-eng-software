@@ -51,14 +51,13 @@ class ProposalGeneralForm(forms.ModelForm):
     class Meta:
         model = Proposal
         fields = [
-            "title", "rig", "date_input", "spud_date", "completion_date",
+            "title", "rig", "date_input", "spud_date",
             "mob_days", "demob_days", "dollar_rate",
         ]
         widgets = {
             "title": TEXT_INPUT,
             "date_input": forms.DateInput(attrs={"type": "date", "class": "input"}),
             "spud_date": forms.DateInput(attrs={"type": "date", "class": "input"}),
-            "completion_date": forms.DateInput(attrs={"type": "date", "class": "input"}),
             "mob_days": NUMBER_INPUT,
             "demob_days": NUMBER_INPUT,
             "dollar_rate": NUMBER_INPUT,

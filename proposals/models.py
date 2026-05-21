@@ -107,6 +107,32 @@ class Proposal(models.Model):
     def get_absolute_url(self):
         return reverse("proposals:detail", args=[self.pk])
 
+    # ---- computed dates (matches Excel A.Proposal formulas) ----
+    @property
+    def computed_completion_date(self):
+        """= Spud Date + Dry Hole Days (Excel row 69)"""
+        if self.spud_date and self.total_dryhole_days:
+            from datetime import timedelta
+            return self.spud_date + timedelta(days=int(self.total_dryhole_days))
+        return self.completion_date
+
+    @property
+    def computed_placed_into_service(self):
+        """= Spud Date + Rig Days + 90 (Excel row 70)"""
+        if self.spud_date and self.total_rig_days:
+            from datetime import timedelta
+            return self.spud_date + timedelta(days=int(self.total_rig_days) + 90)
+        return None
+
+    @property
+    def computed_closed_out_date(self):
+        """= Placed Into Service + 60 (Excel row 71)"""
+        pis = self.computed_placed_into_service
+        if pis:
+            from datetime import timedelta
+            return pis + timedelta(days=60)
+        return None
+
     # ---- workflow predicates ----
     def can_edit(self, user) -> bool:
         if self.status not in (ProposalStatus.DRAFT, ProposalStatus.REVISION):

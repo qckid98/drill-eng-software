@@ -40,6 +40,21 @@
   </div>
 </div>
 
+{# ============ Dates ============ #}
+{% if proposal.spud_date %}
+<div class="card" style="margin-top:16px;">
+  <h2>Timeline</h2>
+  <div class="grid grid-3">
+    <div><strong>Spud Date:</strong><br>{{ proposal.spud_date|date:"d M Y" }}</div>
+    <div><strong>Completion Date:</strong><br>{{ proposal.computed_completion_date|date:"d M Y"|default:"-" }}<br><span class="sub">= Spud + DHB days</span></div>
+    <div><strong>Placed Into Service:</strong><br>{{ proposal.computed_placed_into_service|date:"d M Y"|default:"-" }}<br><span class="sub">= Spud + Rig Days + 90</span></div>
+    <div><strong>Closed Out Date:</strong><br>{{ proposal.computed_closed_out_date|date:"d M Y"|default:"-" }}<br><span class="sub">= PIS + 60</span></div>
+    <div><strong>Mob/Demob:</strong><br>{{ proposal.mob_days }} / {{ proposal.demob_days }} days</div>
+    <div><strong>Kurs Dollar:</strong><br>Rp{{ proposal.dollar_rate|floatformat:0|default:"-" }}</div>
+  </div>
+</div>
+{% endif %}
+
 {# ============ Charts ============ #}
 <div class="card">
   <h2>Breakdown Drilling Time per Section</h2>
