@@ -77,7 +77,7 @@ class CasingSectionForm(forms.ModelForm):
             "order", "section_kind", "hole_size_inch", "od_csg", "id_csg",
             "weight_lbs_ft", "depth_m", "top_of_liner_m", "mud_type",
             "drilling_rate_m_per_day", "is_completion", "notes",
-            "sg_from", "sg_to", "casing_type", "pounder", "thread",
+            "sg_from", "sg_to", "casing_type", "thread",
             "range_spec", "section_type",
         ]
         widgets = {

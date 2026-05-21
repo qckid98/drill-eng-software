@@ -34,6 +34,46 @@ from .services.calc import recalculate_proposal
 
 
 # ---------------------------------------------------------------------------
+# Default seed helpers
+# ---------------------------------------------------------------------------
+def _seed_default_rates(proposal):
+    """Seed default operational rates for a new proposal (editable by engineer)."""
+    from decimal import Decimal
+    from .models import OperationalRate
+
+    defaults = [
+        (1, "LENGTH PER STAND", Decimal("28.5"), "MTR"),
+        (2, "RATE FOR RIH/POOH BHA & TBG", Decimal("7.0"), "MIN/STDS"),
+        (3, "RATE FOR RUNNING CASING", Decimal("12.0"), "MIN/JTS"),
+        (4, "RATE FOR STAND-UP", Decimal("10.0"), "MIN/STDS"),
+        (5, "LENGTH PER JOINT", Decimal("9.5"), "MTR/JTS"),
+    ]
+    for order, name, value, unit in defaults:
+        OperationalRate.objects.get_or_create(
+            proposal=proposal, rate_name=name,
+            defaults={"order": order, "value": value, "unit": unit},
+        )
+
+
+def _seed_default_tube_lengths(proposal):
+    """Seed default tube length ranges for a new proposal (editable by engineer)."""
+    from decimal import Decimal
+    from .models import TubeLengthRange
+
+    defaults = [
+        ("R-1", Decimal("8.25")),
+        ("R-2", Decimal("9.5")),
+        ("R-3", Decimal("11.5")),
+        ("SP", Decimal("6")),
+    ]
+    for label, avg_length in defaults:
+        TubeLengthRange.objects.get_or_create(
+            proposal=proposal, label=label,
+            defaults={"avg_length_m": avg_length},
+        )
+
+
+# ---------------------------------------------------------------------------
 # List / dashboard
 # ---------------------------------------------------------------------------
 @login_required
@@ -109,6 +149,10 @@ def proposal_create(request):
             proposal.well = well
             proposal.created_by = request.user
             proposal.save()
+            # Seed default operational rates
+            _seed_default_rates(proposal)
+            # Seed default tube length ranges
+            _seed_default_tube_lengths(proposal)
             messages.success(request, "Proposal draft dibuat. Lanjutkan isi casing design.")
             return redirect("proposals:edit_casing", pk=proposal.pk)
     else:
