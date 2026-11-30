@@ -1,16 +1,24 @@
 {% extends "base.html" %}
 {% block title %}Rates & Tube Lengths — {{ proposal.doc_number }}{% endblock %}
 {% block content %}
-<h1 class="page-title">{{ proposal.doc_number }} — Dimention & Operation Rate</h1>
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+    <a href="{% url 'proposals:detail' proposal.pk %}" style="color:#718096; font-size:13px; text-decoration:none;">← {{ proposal.doc_number }}</a>
+  </div>
+  <h1 class="page-title">Dimension &amp; Operation Rate</h1>
+</div>
+
 {% include "proposals/_wizard_nav.html" with step="rates" %}
 
 <form method="post" class="form">
   {% csrf_token %}
 
-  {# ---- Operational Rates ---- #}
-  <div class="card">
-    <h2>Dimention & Operation Rate</h2>
-    <p class="sub">Default sudah terisi. Edit sesuai kebutuhan proposal ini. 1 stand = 3 joints.</p>
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div style="padding:20px 24px 16px; border-bottom:1px solid #E1E6EF;">
+      <h2 style="margin:0 0 4px;">Operational Rates</h2>
+      <p class="page-subtitle" style="margin:0;">Default sudah terisi. Edit sesuai kebutuhan proposal ini. 1 stand = 3 joints.</p>
+    </div>
     {{ rate_formset.management_form }}
     <table class="table">
       <thead>
@@ -20,10 +28,10 @@
         {% for f in rate_formset %}
         <tr>
           {{ f.id }}
-          <td>{{ f.order }}</td>
+          <td style="color:#718096;">{{ f.order }}</td>
           <td>{{ f.rate_name }}</td>
           <td>{{ f.value }}</td>
-          <td>{{ f.unit }}</td>
+          <td style="color:#718096;">{{ f.unit }}</td>
           <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
         </tr>
         {% endfor %}
@@ -31,10 +39,11 @@
     </table>
   </div>
 
-  {# ---- Tube Length Ranges ---- #}
-  <div class="card">
-    <h2>Average of Tube Length</h2>
-    <p class="sub">Rata-rata panjang tabung per range (R-1, R-2, R-3, SP). Default sudah terisi.</p>
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div style="padding:20px 24px 16px; border-bottom:1px solid #E1E6EF;">
+      <h2 style="margin:0 0 4px;">Average of Tube Length</h2>
+      <p class="page-subtitle" style="margin:0;">Rata-rata panjang tabung per range (R-1, R-2, R-3, SP). Default sudah terisi.</p>
+    </div>
     {{ range_formset.management_form }}
     <table class="table">
       <thead>
@@ -44,7 +53,7 @@
         {% for f in range_formset %}
         <tr>
           {{ f.id }}
-          <td>{{ f.label }}</td>
+          <td style="font-weight:500;">{{ f.label }}</td>
           <td>{{ f.avg_length_m }}</td>
           <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
         </tr>
@@ -53,9 +62,10 @@
     </table>
   </div>
 
-  <div style="display:flex; gap:8px; justify-content:flex-end;">
+  <div style="display:flex; gap:8px; justify-content:flex-end; padding-top:8px;">
     <a href="{% url 'proposals:detail' proposal.pk %}" class="btn">Batal</a>
     <button class="btn btn-primary">Simpan</button>
   </div>
 </form>
+
 {% endblock %}

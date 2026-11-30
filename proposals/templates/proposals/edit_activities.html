@@ -1,20 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Aktivitas {{ section.get_section_kind_display }} — {{ proposal.doc_number }}{% endblock %}
 {% block content %}
-<h1 class="page-title">
-  {{ proposal.doc_number }} — Aktivitas {% if section.hole_section %}{{ section.hole_section.label }}{% else %}{{ section.get_section_kind_display }}{% endif %}
-  {% if section.depth_m %}<span class="sub" style="font-size:13px;">(interval {{ section.previous_depth }}–{{ section.depth_m }} m)</span>{% endif %}
-</h1>
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+    <a href="{% url 'proposals:edit_casing' proposal.pk %}" style="color:#718096; font-size:13px; text-decoration:none;">← Casing Design</a>
+  </div>
+  <h1 class="page-title">
+    Aktivitas — {% if section.hole_section %}{{ section.hole_section.label }}{% else %}{{ section.get_section_kind_display }}{% endif %}
+    {% if section.depth_m %}<span class="page-subtitle" style="font-size:15px; font-weight:400;">(interval {{ section.previous_depth }}–{{ section.depth_m }} m)</span>{% endif %}
+  </h1>
+</div>
+
 {% include "proposals/_wizard_nav.html" with step="activities" section=section %}
 
 {% if section_templates %}
-<div class="card" style="margin-bottom:16px;">
+<div class="card">
   <h2>Apply Template</h2>
-  <p class="sub">Terapkan template aktivitas preset ke section ini.</p>
-  <form method="post" action="{% url 'proposals:apply_section_template' proposal.pk section.pk %}" style="display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap;">
+  <p class="page-subtitle" style="margin-bottom:16px;">Terapkan template aktivitas preset ke section ini.</p>
+  <form method="post" action="{% url 'proposals:apply_section_template' proposal.pk section.pk %}" style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
     {% csrf_token %}
-    <label>
-      <span>Template</span>
+    <label style="flex:1; min-width:200px;">
+      <span style="display:block; font-size:13px; font-weight:500; color:#231F20; margin-bottom:5px;">Template</span>
       <select name="template_id" class="input" required>
         <option value="">-- Pilih template --</option>
         {% for t in section_templates %}
@@ -22,8 +29,8 @@
         {% endfor %}
       </select>
     </label>
-    <label style="display:flex; align-items:center; gap:4px;">
-      <input type="checkbox" name="replace" value="1"> Hapus aktivitas lama
+    <label style="display:flex; align-items:center; gap:6px; padding-bottom:2px; cursor:pointer;">
+      <input type="checkbox" name="replace" value="1"> <span style="font-size:13px; color:#4A5568;">Hapus aktivitas lama</span>
     </label>
     <button class="btn btn-primary" type="submit">Terapkan</button>
   </form>
@@ -34,78 +41,97 @@
   {% csrf_token %}
   {{ formset.management_form }}
 
-  <div class="card">
-    <h2>Drilling Activities</h2>
-    <p class="sub">Pilih aktivitas dari library master. <strong>Calc</strong> menunjukkan metode kalkulasi jam:
-      <code>F</code>=Fixed, <code>I</code>=Interval/ROP, <code>R</code>=Rate-based, <code>M</code>=Manual.
-      <em>Adjusting</em> = tambahan jam di atas kalkulasi otomatis. <em>Override</em> = ganti total jam sepenuhnya.</p>
-
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div style="padding:20px 24px 16px; border-bottom:1px solid #E1E6EF;">
+      <h2 style="margin:0 0 4px;">Drilling Activities</h2>
+      <p class="page-subtitle" style="margin:0;">
+        Metode kalkulasi jam:
+        <span style="font-weight:600; color:#718096;">F</span>=Fixed &nbsp;
+        <span style="font-weight:700; color:#0066B3;">I</span>=Interval/ROP &nbsp;
+        <span style="font-weight:700; color:#E8192C;">R</span>=Rate-based &nbsp;
+        <span style="font-weight:700; color:#8DC63F;">M</span>=Manual.
+        <em>Adjusting</em> = tambahan jam. <em>Override</em> = ganti total jam.
+      </p>
+    </div>
     <div style="overflow-x:auto;">
-    <table class="table">
-      <thead>
-        <tr>
-          <th style="width:50px;">Urut</th>
-          <th>Aktivitas</th>
-          <th style="width:50px;">Calc</th>
-          <th style="width:100px;">Std/Calc Hrs</th>
-          <th style="width:100px;">Adjusting</th>
-          <th style="width:100px;">Override</th>
-          <th style="width:100px;">Effective</th>
-          <th>Catatan</th>
-          <th style="width:50px;">Hapus</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for f in formset %}
+      <table class="table">
+        <thead>
           <tr>
-            {{ f.id }}
-            <td>{{ f.order }}</td>
-            <td>{{ f.activity }}</td>
-            <td style="text-align:center;">
-              {% if f.instance.activity_id %}
-                {% with cm=f.instance.activity.hours_calc_method %}
-                  {% if cm == "FIXED" %}<span title="Fixed hours">F</span>
-                  {% elif cm == "INTERVAL_ROP" %}<span title="Interval ÷ ROP × 24" style="color:#0066cc;font-weight:bold;">I</span>
-                  {% elif cm == "RATE_BASED" %}<span title="Rate-based" style="color:#cc6600;font-weight:bold;">R</span>
-                  {% else %}<span title="Manual">M</span>
-                  {% endif %}
-                {% endwith %}
-              {% endif %}
-            </td>
-            <td style="text-align:right;color:#666;">
-              {% if f.instance.pk and f.instance.activity_id %}
-                {% if f.instance.calculated_hours %}{{ f.instance.calculated_hours }}
-                {% else %}{{ f.instance.activity.default_hours }}
-                {% endif %}
-              {% endif %}
-            </td>
-            <td>{{ f.adjusting_hours }}</td>
-            <td>{{ f.hours_override }}</td>
-            <td style="text-align:right;font-weight:bold;">
-              {% if f.instance.pk %}{{ f.instance.effective_hours }}{% endif %}
-            </td>
-            <td>{{ f.notes }}</td>
-            <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            <th style="width:50px;">Urut</th>
+            <th>Aktivitas</th>
+            <th style="width:50px; text-align:center;">Calc</th>
+            <th style="width:100px;" class="num">Std/Calc Hrs</th>
+            <th style="width:100px;">Adjusting</th>
+            <th style="width:100px;">Override</th>
+            <th style="width:100px;" class="num">Effective</th>
+            <th>Catatan</th>
+            <th style="width:50px;">Hapus</th>
           </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {% for f in formset %}
+            <tr>
+              {{ f.id }}
+              <td style="color:#718096;">{{ f.order }}</td>
+              <td>{{ f.activity }}</td>
+              <td style="text-align:center;">
+                {% if f.instance.activity_id %}
+                  {% with cm=f.instance.activity.hours_calc_method %}
+                    {% if cm == "FIXED" %}<span title="Fixed hours" style="color:#718096; font-size:11px; font-weight:600;">F</span>
+                    {% elif cm == "INTERVAL_ROP" %}<span title="Interval ÷ ROP × 24" style="color:#0066B3; font-weight:700; font-size:11px;">I</span>
+                    {% elif cm == "RATE_BASED" %}<span title="Rate-based" style="color:#E8192C; font-weight:700; font-size:11px;">R</span>
+                    {% else %}<span title="Manual" style="color:#8DC63F; font-weight:700; font-size:11px;">M</span>
+                    {% endif %}
+                  {% endwith %}
+                {% endif %}
+              </td>
+              <td class="num" style="color:#A0ADB8;">
+                {% if f.instance.pk and f.instance.activity_id %}
+                  {% if f.instance.calculated_hours %}{{ f.instance.calculated_hours }}
+                  {% else %}{{ f.instance.activity.default_hours }}
+                  {% endif %}
+                {% endif %}
+              </td>
+              <td>{{ f.adjusting_hours }}</td>
+              <td>{{ f.hours_override }}</td>
+              <td class="num" style="font-weight:700;">
+                {% if f.instance.pk %}{{ f.instance.effective_hours }}{% endif %}
+              </td>
+              <td>{{ f.notes }}</td>
+              <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 
   <div class="card">
     <h2>Summary Section Ini</h2>
     <div class="totals">
-      <div class="tile"><div class="label">Drilling days</div><div class="value">{{ section.drilling_days }}</div></div>
-      <div class="tile"><div class="label">Non-drilling days</div><div class="value">{{ section.non_drilling_days }}</div></div>
-      <div class="tile"><div class="label">Total days</div><div class="value">{{ section.total_days }}</div></div>
+      <div class="tile">
+        <div class="label">Drilling Days</div>
+        <div class="value">{{ section.drilling_days }}</div>
+        <div class="unit">days</div>
+      </div>
+      <div class="tile">
+        <div class="label">Non-Drilling Days</div>
+        <div class="value">{{ section.non_drilling_days }}</div>
+        <div class="unit">days</div>
+      </div>
+      <div class="tile">
+        <div class="label">Total Days</div>
+        <div class="value">{{ section.total_days }}</div>
+        <div class="unit">days</div>
+      </div>
     </div>
-    <p class="sub">Nilai di atas akan ter-refresh setelah Anda menyimpan formset di bawah.</p>
+    <p class="page-subtitle" style="margin-top:8px;">Nilai di atas akan ter-refresh setelah Anda menyimpan.</p>
   </div>
 
-  <div style="display:flex; gap:8px; justify-content:flex-end;">
+  <div style="display:flex; gap:8px; justify-content:flex-end; padding-top:8px;">
     <a href="{% url 'proposals:edit_casing' proposal.pk %}" class="btn">← Casing</a>
     <button class="btn btn-primary">Simpan</button>
   </div>
 </form>
+
 {% endblock %}

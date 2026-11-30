@@ -1,7 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Edit Umum — {{ proposal.doc_number }}{% endblock %}
 {% block content %}
-<h1 class="page-title">{{ proposal.doc_number }} — Edit Data Umum</h1>
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+    <a href="{% url 'proposals:detail' proposal.pk %}" style="color:#718096; font-size:13px; text-decoration:none;">← {{ proposal.doc_number }}</a>
+  </div>
+  <h1 class="page-title">Edit Data Umum</h1>
+</div>
+
 {% include "proposals/_wizard_nav.html" with step="general" %}
 
 <form method="post" class="form">
@@ -10,7 +17,11 @@
     <h2>Data Well</h2>
     <div class="grid grid-3">
       {% for field in well_form %}
-        <label><span>{{ field.label }}</span>{{ field }}</label>
+        <label>
+          <span>{{ field.label }}</span>
+          {{ field }}
+          {% if field.errors %}<small style="color:#E8192C;font-size:12px;margin-top:3px;display:block;">{{ field.errors|join:", " }}</small>{% endif %}
+        </label>
       {% endfor %}
     </div>
   </div>
@@ -18,13 +29,18 @@
     <h2>Data Proposal</h2>
     <div class="grid grid-3">
       {% for field in prop_form %}
-        <label><span>{{ field.label }}</span>{{ field }}</label>
+        <label>
+          <span>{{ field.label }}</span>
+          {{ field }}
+          {% if field.errors %}<small style="color:#E8192C;font-size:12px;margin-top:3px;display:block;">{{ field.errors|join:", " }}</small>{% endif %}
+        </label>
       {% endfor %}
     </div>
   </div>
-  <div style="display:flex; gap:8px; justify-content:flex-end;">
+  <div style="display:flex; gap:8px; justify-content:flex-end; padding-top:8px;">
     <a href="{% url 'proposals:detail' proposal.pk %}" class="btn">Batal</a>
     <button class="btn btn-primary">Simpan</button>
   </div>
 </form>
+
 {% endblock %}

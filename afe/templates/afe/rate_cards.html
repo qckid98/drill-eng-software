@@ -2,51 +2,57 @@
 {% block title %}Daftar Harga (Rate Cards){% endblock %}
 {% block content %}
 
-<div style="display:flex; justify-content:space-between; align-items:center; gap:16px;">
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;">
   <div>
-    <h1 class="page-title">Daftar Harga (Rate Cards)</h1>
-    <p class="sub">{{ total_count }} item terdaftar. Kelola harga satuan untuk kalkulasi AFE.</p>
+    <h1 class="page-title">Daftar Harga</h1>
+    <p class="page-subtitle">{{ total_count }} item terdaftar. Kelola harga satuan untuk kalkulasi AFE.</p>
   </div>
-  <div style="display:flex; gap:8px;">
-    <a href="{% url 'afe:rate_card_create' %}" class="btn btn-primary">+ Tambah Item</a>
-    <a href="{% url 'afe:rate_card_upload' %}" class="btn">Upload dari Excel</a>
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a href="{% url 'afe:rate_card_upload' %}" class="btn btn-sm">Upload dari Excel</a>
+    <a href="{% url 'afe:rate_card_create' %}" class="btn btn-primary btn-sm">+ Tambah Item</a>
   </div>
 </div>
 
-{# ---- Filter bar ---- #}
-<form method="get" class="card" style="display:flex; gap:12px; align-items:end; flex-wrap:wrap;">
-  <div style="flex:2;">
-    <label><span>Cari</span>
-      <input class="input" name="q" value="{{ q }}" placeholder="Kode atau deskripsi...">
-    </label>
+<form method="get" class="card" style="padding:16px 20px; margin-bottom:16px;">
+  <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+    <div style="flex:2; min-width:180px;">
+      <label style="display:block;">
+        <span style="display:block; font-size:12px; font-weight:600; color:#718096; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:5px;">Cari</span>
+        <input class="input" name="q" value="{{ q }}" placeholder="Kode atau deskripsi…" style="height:38px;">
+      </label>
+    </div>
+    <div style="flex:2; min-width:180px;">
+      <label style="display:block;">
+        <span style="display:block; font-size:12px; font-weight:600; color:#718096; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:5px;">AFE Line</span>
+        <select name="afe_line" class="input" style="height:38px;">
+          <option value="">Semua Line</option>
+          {% for line in afe_lines %}
+            <option value="{{ line.pk }}" {% if current_afe_line == line.pk|stringformat:"d" %}selected{% endif %}>
+              {{ line.line_code }} — {{ line.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <div style="min-width:120px;">
+      <label style="display:block;">
+        <span style="display:block; font-size:12px; font-weight:600; color:#718096; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:5px;">Phase</span>
+        <select name="phase" class="input" style="height:38px;">
+          <option value="">Semua</option>
+          <option value="DHB" {% if current_phase == "DHB" %}selected{% endif %}>DHB</option>
+          <option value="CB"  {% if current_phase == "CB"  %}selected{% endif %}>CB</option>
+          <option value="BOTH" {% if current_phase == "BOTH" %}selected{% endif %}>Both</option>
+        </select>
+      </label>
+    </div>
+    <button class="btn btn-blue" style="height:38px; flex-shrink:0;">Filter</button>
+    {% if q or current_afe_line or current_phase %}
+      <a href="{% url 'afe:rate_card_list' %}" class="btn" style="height:38px; flex-shrink:0;">Reset</a>
+    {% endif %}
   </div>
-  <div style="flex:1;">
-    <label><span>AFE Line</span>
-      <select name="afe_line" class="input">
-        <option value="">— Semua Line —</option>
-        {% for line in afe_lines %}
-          <option value="{{ line.pk }}" {% if current_afe_line == line.pk|stringformat:"d" %}selected{% endif %}>
-            {{ line.line_code }} — {{ line.name }}
-          </option>
-        {% endfor %}
-      </select>
-    </label>
-  </div>
-  <div>
-    <label><span>Phase</span>
-      <select name="phase" class="input">
-        <option value="">Semua</option>
-        <option value="DHB" {% if current_phase == "DHB" %}selected{% endif %}>DHB</option>
-        <option value="CB" {% if current_phase == "CB" %}selected{% endif %}>CB</option>
-        <option value="BOTH" {% if current_phase == "BOTH" %}selected{% endif %}>Both</option>
-      </select>
-    </label>
-  </div>
-  <button class="btn btn-primary">Filter</button>
 </form>
 
-{# ---- Table ---- #}
-<div class="card">
+<div class="card" style="padding:0; overflow:hidden;">
   <table class="table">
     <thead>
       <tr>
@@ -64,16 +70,18 @@
     <tbody>
       {% for item in items %}
       <tr>
-        <td><strong>{{ item.code }}</strong></td>
+        <td><span style="font-weight:600; font-family:'JetBrains Mono',monospace; font-size:12px; color:#0066B3;">{{ item.code }}</span></td>
         <td>{{ item.description }}</td>
-        <td class="num">${{ item.unit_price_usd|floatformat:2 }}</td>
-        <td>{{ item.unit_of_measure|default:"-" }}</td>
-        <td class="sub">
+        <td class="num" style="font-weight:500;">${{ item.unit_price_usd|floatformat:2 }}</td>
+        <td style="color:#718096; font-size:12px;">{{ item.unit_of_measure|default:"-" }}</td>
+        <td style="color:#718096; font-size:12px;">
           {% if item.afe_line %}{{ item.afe_line.line_code }} — {{ item.afe_line.name }}{% else %}-{% endif %}
         </td>
-        <td>{{ item.get_phase_flag_display }}</td>
-        <td class="sub">{{ item.material_type|default:"-" }}</td>
-        <td class="sub">{{ item.effective_from|date:"d/m/Y" }}</td>
+        <td>
+          <span class="badge" style="background:#E6F2FB; color:#0066B3;">{{ item.get_phase_flag_display }}</span>
+        </td>
+        <td style="color:#718096; font-size:12px;">{{ item.material_type|default:"-" }}</td>
+        <td style="color:#718096; font-size:12px;">{{ item.effective_from|date:"d/m/Y" }}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="{% url 'afe:rate_card_edit' item.pk %}">Edit</a>
           <form method="post" action="{% url 'afe:rate_card_delete' item.pk %}" style="display:inline;"
@@ -85,10 +93,15 @@
       </tr>
       {% empty %}
       <tr>
-        <td colspan="9" class="sub" style="text-align:center; padding:24px;">
-          Belum ada rate card item.
-          <a href="{% url 'afe:rate_card_create' %}">Tambah sekarang</a> atau
-          <a href="{% url 'afe:rate_card_upload' %}">upload dari Excel</a>.
+        <td colspan="9">
+          <div class="empty-state">
+            <div class="empty-state-icon">💰</div>
+            <p>Belum ada rate card item.</p>
+            <div style="display:flex; gap:8px; justify-content:center;">
+              <a href="{% url 'afe:rate_card_create' %}" class="btn btn-primary btn-sm">+ Tambah Item</a>
+              <a href="{% url 'afe:rate_card_upload' %}" class="btn btn-sm">Upload dari Excel</a>
+            </div>
+          </div>
         </td>
       </tr>
       {% endfor %}

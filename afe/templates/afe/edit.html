@@ -2,11 +2,16 @@
 {% block title %}Edit {{ afe.doc_number }}{% endblock %}
 {% block content %}
 
-<h1 class="page-title">Edit {{ afe.doc_number }}</h1>
-<p class="sub">
-  Proposal: <a href="{% url 'proposals:detail' afe.proposal.pk %}">{{ afe.proposal.doc_number }}</a>
-  · Well: {{ afe.proposal.well.name }}
-</p>
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+    <a href="{% url 'afe:detail' afe.pk %}" style="color:#718096; font-size:13px; text-decoration:none;">← {{ afe.doc_number }}</a>
+  </div>
+  <h1 class="page-title">Edit AFE</h1>
+  <p class="page-subtitle">
+    Proposal: <a href="{% url 'proposals:detail' afe.proposal.pk %}" style="color:#0066B3;">{{ afe.proposal.doc_number }}</a>
+    &middot; Well: {{ afe.proposal.well.name }}
+  </p>
+</div>
 
 <form method="post">
   {% csrf_token %}
@@ -19,35 +24,33 @@
     </div>
   {% endif %}
 
-  {# ------ header ------ #}
   <div class="card">
     <h2>Header</h2>
     <div class="grid grid-3">
       <label>
         <span>Title</span>
         {{ header_form.title }}
-        {{ header_form.title.errors }}
+        {% if header_form.title.errors %}<small style="color:#E8192C; font-size:12px; margin-top:3px; display:block;">{{ header_form.title.errors|join:", " }}</small>{% endif %}
       </label>
       <label>
         <span>Contingency (%)</span>
         {{ header_form.contingency_percent }}
-        {{ header_form.contingency_percent.errors }}
+        {% if header_form.contingency_percent.errors %}<small style="color:#E8192C; font-size:12px; margin-top:3px; display:block;">{{ header_form.contingency_percent.errors|join:", " }}</small>{% endif %}
       </label>
       <label>
-        <span>Exchange rate override (USD→IDR)</span>
+        <span>Exchange Rate Override (USD→IDR)</span>
         {{ header_form.exchange_rate_override }}
-        {{ header_form.exchange_rate_override.errors }}
+        {% if header_form.exchange_rate_override.errors %}<small style="color:#E8192C; font-size:12px; margin-top:3px; display:block;">{{ header_form.exchange_rate_override.errors|join:", " }}</small>{% endif %}
       </label>
     </div>
   </div>
 
-  {# ------ 58 lines ------ #}
-  <div class="card">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <h2>Cost Lines</h2>
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div style="padding:20px 24px 16px; border-bottom:1px solid #E1E6EF; display:flex; justify-content:space-between; align-items:center;">
+      <h2 style="margin:0;">Cost Lines</h2>
       <button type="submit"
               formaction="{% url 'afe:regenerate' afe.pk %}"
-              class="btn btn-warn"
+              class="btn btn-warn btn-sm"
               onclick="return confirm('Regenerate akan menghapus semua override. Lanjutkan?')">
         ↻ Regenerate dari Rate Card
       </button>
@@ -74,13 +77,16 @@
         {% for form, line in rows %}
           {% if line %}
           <tr {% if line.template.is_subtotal_row %}class="afe-subtotal-row"{% endif %}>
-            <td>{{ line.template.line_code }}</td>
+            <td style="color:#718096; font-size:12px;">{{ line.template.line_code }}</td>
             <td>
-              {% if line.template.is_subtotal_row %}<strong>{{ line.template.name }}</strong>
-              {% else %}{{ line.template.name }}{% endif %}
+              {% if line.template.is_subtotal_row %}
+                <strong style="color:#231F20;">{{ line.template.name }}</strong>
+              {% else %}
+                {{ line.template.name }}
+              {% endif %}
             </td>
-            <td class="sub">{{ line.template.get_section_display }}</td>
-            <td class="sub">{{ line.template.get_calc_method_display }}</td>
+            <td style="color:#718096; font-size:12px;">{{ line.template.get_section_display }}</td>
+            <td style="color:#718096; font-size:12px;">{{ line.template.get_calc_method_display }}</td>
             <td class="num">{{ line.quantity|default_if_none:"—" }}</td>
             <td class="num">{{ line.unit_price_usd|default_if_none:"—" }}</td>
             <td class="num">${{ line.calculated_usd|floatformat:2 }}</td>
@@ -88,19 +94,18 @@
               {{ form.id }}
               {% if not line.template.is_subtotal_row %}
                 {{ form.override_usd }}
-                {{ form.override_usd.errors }}
+                {% if form.override_usd.errors %}<small style="color:#E8192C; font-size:11px;">{{ form.override_usd.errors|join:", " }}</small>{% endif %}
               {% endif %}
             </td>
             <td>
               {% if not line.template.is_subtotal_row %}
                 {{ form.notes }}
-                {{ form.notes.errors }}
               {% endif %}
             </td>
             <td>
               {% if not line.template.is_subtotal_row %}
                 <a class="btn btn-sm" href="{% url 'afe:line_components' afe.pk line.pk %}">
-                  Components{% if line.components.count %} ({{ line.components.count }}){% endif %}
+                  Components{% if line.components.count %} <span class="badge" style="background:#E6F2FB;color:#0066B3;border-radius:9999px;padding:1px 6px;">{{ line.components.count }}</span>{% endif %}
                 </a>
               {% endif %}
             </td>
@@ -111,9 +116,9 @@
     </table>
   </div>
 
-  <div style="display:flex; gap:8px; margin-top:16px;">
+  <div style="display:flex; gap:8px; padding-top:8px;">
     <button type="submit" class="btn btn-primary">Simpan</button>
-    <button type="submit" name="save_and_continue" value="1" class="btn">Simpan & Lanjut Edit</button>
+    <button type="submit" name="save_and_continue" value="1" class="btn">Simpan &amp; Lanjut Edit</button>
     <a href="{% url 'afe:detail' afe.pk %}" class="btn">Batal</a>
   </div>
 </form>

@@ -1,39 +1,55 @@
 {% extends "base.html" %}
 {% block title %}Dashboard — Drilling Proposal{% endblock %}
 {% block content %}
-<h1 class="page-title">Dashboard Proposal</h1>
 
-<div style="display:flex; gap:12px; margin-bottom:16px;">
-  <a href="{% url 'proposals:create' %}" class="btn btn-primary">+ Proposal Baru</a>
-  {% for t in templates %}
-    <a href="{% url 'proposals:create_from_template' t.pk %}" class="btn">+ Dari Template: {{ t.title }}</a>
-  {% endfor %}
+<div class="page-header" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap;">
+  <div>
+    <h1 class="page-title">Dashboard Proposal</h1>
+    <p class="page-subtitle">Kelola dan pantau seluruh drilling proposal PT. Pertamina EP.</p>
+  </div>
+  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+    {% for t in templates %}
+      <a href="{% url 'proposals:create_from_template' t.pk %}" class="btn btn-sm">+ Dari Template: {{ t.title }}</a>
+    {% endfor %}
+    <a href="{% url 'proposals:create' %}" class="btn btn-primary">+ Proposal Baru</a>
+  </div>
 </div>
 
-<form method="get" class="card" style="display:flex; gap:12px; align-items:end;">
-  <div style="flex:2;">
-    <label><span>Cari</span>
-      <input class="input" name="q" value="{{ q }}" placeholder="Nomor dokumen, nama well, lokasi...">
-    </label>
+{# Filter bar #}
+<form method="get" class="card" style="padding:16px 20px;">
+  <div style="display:flex; gap:12px; align-items:flex-end; flex-wrap:wrap;">
+    <div style="flex:2; min-width:200px;">
+      <label style="display:block;">
+        <span style="display:block; font-size:12px; font-weight:600; color:#718096; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:5px;">Cari</span>
+        <input class="input" name="q" value="{{ q }}" placeholder="Nomor dokumen, nama well, lokasi…" style="height:38px;">
+      </label>
+    </div>
+    <div style="flex:1; min-width:140px;">
+      <label style="display:block;">
+        <span style="display:block; font-size:12px; font-weight:600; color:#718096; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:5px;">Status</span>
+        <select name="status" class="input" style="height:38px;">
+          <option value="">Semua Status</option>
+          {% for val, label in status_choices %}
+            <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <button class="btn btn-blue" style="height:38px; flex-shrink:0;">Filter</button>
+    {% if q or current_status %}
+      <a href="{% url 'proposals:dashboard' %}" class="btn" style="height:38px; flex-shrink:0;">Reset</a>
+    {% endif %}
   </div>
-  <div style="flex:1;">
-    <label><span>Status</span>
-      <select name="status" class="input">
-        <option value="">Semua</option>
-        {% for val, label in status_choices %}
-          <option value="{{ val }}" {% if current_status == val %}selected{% endif %}>{{ label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-  </div>
-  <button class="btn btn-primary">Filter</button>
 </form>
 
-<div class="card">
+<div class="card" style="padding:0; overflow:hidden;">
   <table class="table">
     <thead>
       <tr>
-        <th>Doc No</th><th>Well</th><th>Lokasi</th><th>Status</th>
+        <th>Doc No</th>
+        <th>Well</th>
+        <th>Lokasi</th>
+        <th>Status</th>
         <th class="num">Dry Hole (d)</th>
         <th class="num">Completion (d)</th>
         <th class="num">Rig Days</th>
@@ -43,33 +59,42 @@
     <tbody>
       {% for p in proposals %}
       <tr>
-        <td><a href="{% url 'proposals:detail' p.pk %}">{{ p.doc_number }}</a></td>
-        <td>{{ p.well.name }}</td>
-        <td>{{ p.well.location }}</td>
+        <td>
+          <a href="{% url 'proposals:detail' p.pk %}" style="font-weight:600; color:#0066B3;">{{ p.doc_number }}</a>
+        </td>
+        <td style="font-weight:500;">{{ p.well.name }}</td>
+        <td style="color:#718096;">{{ p.well.location }}</td>
         <td><span class="status status-{{ p.status|lower }}">{{ p.get_status_display }}</span></td>
         <td class="num">{{ p.total_dryhole_days }}</td>
         <td class="num">{{ p.total_completion_days }}</td>
-        <td class="num">{{ p.total_rig_days }}</td>
-        <td>{{ p.created_by }} — {{ p.created_at|date:"d M Y" }}</td>
+        <td class="num" style="font-weight:600;">{{ p.total_rig_days }}</td>
+        <td style="color:#718096; font-size:12px;">{{ p.created_by }}<br>{{ p.created_at|date:"d M Y" }}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="8" class="sub" style="text-align:center; padding:24px;">Belum ada proposal.</td></tr>
+      <tr>
+        <td colspan="8">
+          <div class="empty-state">
+            <div class="empty-state-icon">📋</div>
+            <p>Belum ada proposal.</p>
+            <a href="{% url 'proposals:create' %}" class="btn btn-primary btn-sm">+ Buat Proposal Pertama</a>
+          </div>
+        </td>
+      </tr>
       {% endfor %}
     </tbody>
   </table>
 
   {% if page_obj.has_other_pages %}
-  <div style="display:flex; justify-content:center; gap:8px; padding:16px 0;">
+  <div class="pagination" style="border-top:1px solid #E1E6EF;">
     {% if page_obj.has_previous %}
-    <a href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if q %}&q={{ q }}{% endif %}" class="btn">&laquo; Prev</a>
+      <a href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if q %}&q={{ q }}{% endif %}" class="btn btn-sm">&laquo; Prev</a>
     {% endif %}
-    <span style="padding:8px 12px; color:#666;">
-      Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}
-    </span>
+    <span class="pagination-info">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
     {% if page_obj.has_next %}
-    <a href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if q %}&q={{ q }}{% endif %}" class="btn">Next &raquo;</a>
+      <a href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if q %}&q={{ q }}{% endif %}" class="btn btn-sm">Next &raquo;</a>
     {% endif %}
   </div>
   {% endif %}
 </div>
+
 {% endblock %}

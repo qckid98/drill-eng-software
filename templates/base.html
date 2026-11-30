@@ -10,31 +10,35 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous" defer></script>
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+
   {% if user.is_authenticated %}
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="{% url 'proposals:dashboard' %}">
         <span class="brand-logo">⛽</span>
-        <span>Drilling Proposal</span>
+        <span class="brand-name">Drilling Proposal</span>
+        <span class="brand-ep">EP</span>
       </a>
+
       <nav class="topnav">
-        <a href="{% url 'proposals:dashboard' %}">Proposal</a>
-        <a href="{% url 'proposals:inbox' %}">Inbox Proposal</a>
-        <a href="{% url 'afe:dashboard' %}">AFE</a>
-        <a href="{% url 'afe:inbox' %}">Inbox AFE</a>
+        <a href="{% url 'proposals:dashboard' %}" {% if request.resolver_match.app_name == 'proposals' and request.resolver_match.url_name == 'dashboard' %}class="active"{% endif %}>Proposal</a>
+        <a href="{% url 'proposals:inbox' %}" {% if request.resolver_match.url_name == 'inbox' and request.resolver_match.app_name == 'proposals' %}class="active"{% endif %}>Inbox Proposal</a>
+        <a href="{% url 'afe:dashboard' %}" {% if request.resolver_match.app_name == 'afe' and request.resolver_match.url_name == 'dashboard' %}class="active"{% endif %}>AFE</a>
+        <a href="{% url 'afe:inbox' %}" {% if request.resolver_match.url_name == 'inbox' and request.resolver_match.app_name == 'afe' %}class="active"{% endif %}>Inbox AFE</a>
         {% if user.is_management or user.is_admin_role %}
           <a href="{% url 'afe:rate_card_list' %}">Daftar Harga</a>
         {% endif %}
         {% if user.is_engineer or user.is_admin_role %}
-          <a href="{% url 'proposals:create' %}" class="btn btn-primary btn-sm">+ Proposal Baru</a>
+          <a href="{% url 'proposals:create' %}" class="btn btn-on-dark btn-sm" style="margin-left:8px;">+ Proposal Baru</a>
         {% endif %}
       </nav>
+
       <div class="topuser">
         <span class="role-chip role-{{ user.role|lower }}">{{ user.get_role_display }}</span>
-        <span>{{ user.full_name|default:user.username }}</span>
-        <form method="post" action="{% url 'accounts:logout' %}" style="display:inline">
+        <span class="topuser-name">{{ user.full_name|default:user.username }}</span>
+        <form method="post" action="{% url 'accounts:logout' %}" style="display:inline;margin:0;">
           {% csrf_token %}
-          <button class="link">Logout</button>
+          <button class="link" style="border:1px solid rgba(255,255,255,0.25);padding:5px 12px;border-radius:9999px;color:rgba(255,255,255,0.7);font-size:12px;font-weight:500;background:none;cursor:pointer;">Logout</button>
         </form>
       </div>
     </div>
@@ -53,7 +57,8 @@
   </main>
 
   <footer class="foot">
-    <small>Form DEP/Form/DE/01/DT v2.4/2017 — PT. Pertamina EP</small>
+    <small>Form DEP/Form/DE/01/DT v2.4/2017 &mdash; PT. Pertamina EP</small>
   </footer>
+
 </body>
 </html>

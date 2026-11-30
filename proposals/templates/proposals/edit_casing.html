@@ -1,76 +1,88 @@
 {% extends "base.html" %}
 {% block title %}Casing Design — {{ proposal.doc_number }}{% endblock %}
 {% block content %}
-<h1 class="page-title">{{ proposal.doc_number }} — Casing Design</h1>
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+    <a href="{% url 'proposals:detail' proposal.pk %}" style="color:#718096; font-size:13px; text-decoration:none;">← {{ proposal.doc_number }}</a>
+  </div>
+  <h1 class="page-title">Casing Design</h1>
+</div>
+
 {% include "proposals/_wizard_nav.html" with step="casing" %}
 
 <form method="post" class="form">
   {% csrf_token %}
   {{ formset.management_form }}
 
-  <div class="card">
-    <h2>Casing Sections</h2>
-    <p class="sub">Urutkan dari section paling atas (permukaan) ke paling dalam. Pilih <strong>Section Kind</strong> untuk menentukan tipe section (Pre Spud, Drilling, Completion, Rig Release). <strong>Drilling Rate</strong> diisi untuk menghitung hours otomatis pada aktivitas Drilling Formation.</p>
+  <div class="card" style="padding:0; overflow:hidden;">
+    <div style="padding:20px 24px 16px; border-bottom:1px solid #E1E6EF; display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <h2 style="margin:0 0 4px;">Casing Sections</h2>
+        <p class="page-subtitle" style="margin:0;">Urutkan dari section paling atas ke paling dalam. <strong>Drilling Rate</strong> diisi untuk kalkulasi hours otomatis.</p>
+      </div>
+    </div>
     <div style="overflow-x:auto;">
-    <table class="table" style="min-width:2200px;">
-      <thead>
-        <tr>
-          <th style="width:60px;">Order</th>
-          <th style="width:110px;">Kind</th>
-          <th style="width:90px;">Hole (inch)</th>
-          <th style="width:90px;">OD csg</th>
-          <th style="width:90px;">ID csg</th>
-          <th style="width:90px;">Weight</th>
-          <th style="width:100px;">Depth (m)</th>
-          <th style="width:100px;">TOL (mMD)</th>
-          <th style="width:100px;">Rate (m/day)</th>
-          <th style="width:130px;">Mud</th>
-          <th style="width:90px;">SG from</th>
-          <th style="width:90px;">SG to</th>
-          <th style="width:90px;">Type</th>
-          <th style="width:90px;">Pounder</th>
-          <th style="width:90px;">Thread</th>
-          <th style="width:90px;">Range</th>
-          <th style="width:200px;">Section Type</th>
-          <th style="width:120px;">Catatan</th>
-          <th style="width:50px;">Hapus</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for f in formset %}
-        <tr>
-          {{ f.id }}
-          <td>{{ f.order }}</td>
-          <td>{{ f.section_kind }}</td>
-          <td>{{ f.hole_size_inch }}</td>
-          <td>{{ f.od_csg }}</td>
-          <td>{{ f.id_csg }}</td>
-          <td>{{ f.weight_lbs_ft }}</td>
-          <td>{{ f.depth_m }}</td>
-          <td>{{ f.top_of_liner_m }}</td>
-          <td>{{ f.drilling_rate_m_per_day }}</td>
-          <td>{{ f.mud_type }}</td>
-          <td>{{ f.sg_from }}</td>
-          <td>{{ f.sg_to }}</td>
-          <td>{{ f.casing_type }}</td>
-          <td style="color:#666; text-align:center;">{{ f.instance.weight_lbs_ft|default:"-" }}</td>
-          <td>{{ f.thread }}</td>
-          <td>{{ f.range_spec }}</td>
-          <td>{{ f.section_type }}</td>
-          <td>{{ f.notes }}</td>
-          <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
+      <table class="table" style="min-width:2200px;">
+        <thead>
+          <tr>
+            <th style="width:60px;">Order</th>
+            <th style="width:110px;">Kind</th>
+            <th style="width:90px;">Hole (inch)</th>
+            <th style="width:90px;">OD csg</th>
+            <th style="width:90px;">ID csg</th>
+            <th style="width:90px;">Weight</th>
+            <th style="width:100px;">Depth (m)</th>
+            <th style="width:100px;">TOL (mMD)</th>
+            <th style="width:100px;">Rate (m/day)</th>
+            <th style="width:130px;">Mud</th>
+            <th style="width:90px;">SG from</th>
+            <th style="width:90px;">SG to</th>
+            <th style="width:90px;">Type</th>
+            <th style="width:90px;">Pounder</th>
+            <th style="width:90px;">Thread</th>
+            <th style="width:90px;">Range</th>
+            <th style="width:200px;">Section Type</th>
+            <th style="width:120px;">Catatan</th>
+            <th style="width:50px;">Hapus</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for f in formset %}
+          <tr>
+            {{ f.id }}
+            <td>{{ f.order }}</td>
+            <td>{{ f.section_kind }}</td>
+            <td>{{ f.hole_size_inch }}</td>
+            <td>{{ f.od_csg }}</td>
+            <td>{{ f.id_csg }}</td>
+            <td>{{ f.weight_lbs_ft }}</td>
+            <td>{{ f.depth_m }}</td>
+            <td>{{ f.top_of_liner_m }}</td>
+            <td>{{ f.drilling_rate_m_per_day }}</td>
+            <td>{{ f.mud_type }}</td>
+            <td>{{ f.sg_from }}</td>
+            <td>{{ f.sg_to }}</td>
+            <td>{{ f.casing_type }}</td>
+            <td style="color:#718096; text-align:center;">{{ f.instance.weight_lbs_ft|default:"-" }}</td>
+            <td>{{ f.thread }}</td>
+            <td>{{ f.range_spec }}</td>
+            <td>{{ f.section_type }}</td>
+            <td>{{ f.notes }}</td>
+            <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
     </div>
   </div>
 
-  <div style="display:flex; gap:8px; justify-content:flex-end;">
+  <div style="display:flex; gap:8px; justify-content:flex-end; padding-top:8px;">
     <a href="{% url 'proposals:detail' proposal.pk %}" class="btn">Kembali</a>
-    <button class="btn" name="save_and_continue" value="1">Simpan & tambah row</button>
+    <button class="btn" name="save_and_continue" value="1">Simpan &amp; Tambah Row</button>
     <button class="btn btn-primary">Simpan</button>
   </div>
-  <p class="sub" style="margin-top:10px;">Setelah menyimpan, klik nama section di wizard nav untuk mengisi aktivitas drilling-nya.</p>
+  <p class="page-subtitle" style="text-align:right; margin-top:8px;">Setelah menyimpan, klik nama section di wizard nav untuk mengisi aktivitas drilling.</p>
 </form>
+
 {% endblock %}

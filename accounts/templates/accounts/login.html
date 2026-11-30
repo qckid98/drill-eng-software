@@ -1,22 +1,55 @@
-{% extends "base.html" %}
-{% block title %}Login — Drilling Proposal{% endblock %}
-{% block content %}
-<div class="card auth-card">
-  <h1 class="auth-title">Drilling Proposal</h1>
-  <p class="auth-sub">PT. PERTAMINA EP — Form DEP/Form/DE/01/DT</p>
+{% load static %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — Drilling Proposal PT. Pertamina EP</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body style="margin:0;padding:0;">
 
-  <form method="post" class="form">
-    {% csrf_token %}
-    {% if form.errors %}
-      <div class="alert alert-error">Username atau password salah.</div>
-    {% endif %}
-    <label>Username
-      <input type="text" name="username" autofocus required>
-    </label>
-    <label>Password
-      <input type="password" name="password" required>
-    </label>
-    <button class="btn btn-primary" type="submit">Masuk</button>
-  </form>
+<div class="auth-wrap">
+  <div class="auth-card">
+
+    <div class="auth-logo">
+      <div class="auth-logo-mark">⛽</div>
+      <div>
+        <div class="auth-title">Drilling Proposal <span class="auth-title-ep">EP</span></div>
+        <div class="auth-sub">PT. PERTAMINA EP &mdash; Form DEP/Form/DE/01/DT</div>
+      </div>
+    </div>
+
+    <form method="post" class="form">
+      {% csrf_token %}
+
+      {% if form.errors %}
+        <div class="alert alert-error" style="margin-bottom:16px;">
+          Username atau password salah.
+        </div>
+      {% endif %}
+
+      <label style="display:block;margin-bottom:14px;">
+        <span style="display:block;font-size:13px;font-weight:500;color:#231F20;margin-bottom:5px;">Username</span>
+        <input type="text" name="username" autofocus required placeholder="Masukkan username">
+      </label>
+
+      <label style="display:block;margin-bottom:20px;">
+        <span style="display:block;font-size:13px;font-weight:500;color:#231F20;margin-bottom:5px;">Password</span>
+        <input type="password" name="password" required placeholder="Masukkan password">
+      </label>
+
+      <button class="btn btn-primary" type="submit" style="width:100%;justify-content:center;padding:11px 18px;font-size:14px;">
+        Masuk
+      </button>
+    </form>
+
+    <p style="text-align:center;margin:20px 0 0;font-size:12px;color:#718096;">
+      Hubungi admin jika lupa password.
+    </p>
+
+  </div>
 </div>
-{% endblock %}
+
+</body>
+</html>
