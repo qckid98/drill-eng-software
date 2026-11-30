@@ -60,6 +60,11 @@ class SectionTotals:
     total_days: Decimal
     calculated_rate_m_per_day: Decimal
 
+    @property
+    def drilling_rate_m_per_day(self) -> Decimal:
+        """Backward-compatible name used by the original calculation tests."""
+        return self.calculated_rate_m_per_day
+
 
 @dataclass
 class ProposalTotals:

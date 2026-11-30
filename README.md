@@ -172,6 +172,9 @@ Buka http://127.0.0.1:8000/
 | `DJANGO_SECRET_KEY` | — | Wajib di production |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated |
 | `DATABASE_URL` | SQLite | `postgres://user:pass@host:5432/dbname` |
+| `DRILLTIME_EXCEL_TEMPLATE` | `DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx` di root project | Workbook acuan untuk export |
+| `EXCEL_EXPORT_TIMEOUT_SECONDS` | `120` | Batas waktu proses Excel per export |
+| `EXCEL_EXPORT_TEMP_DIR` | system temp | Folder lock file + file sementara export |
 
 ---
 
@@ -213,6 +216,7 @@ Import: 58 AFETemplate + ~41 fallback rates + D.MATE rate items.
 | `/proposals/inbox/` | Approval inbox |
 | `/proposals/new/` | Buat proposal baru |
 | `/proposals/<pk>/` | Detail proposal |
+| `/proposals/<pk>/export/excel/` | Download DrillTime.xlsx (desktop Excel) |
 | `/proposals/<pk>/edit/general/` | Edit general data |
 | `/proposals/<pk>/edit/casing/` | Edit casing design |
 | `/proposals/<pk>/casing/<id>/activities/` | Manage activities |
@@ -265,6 +269,31 @@ User.objects.create_user(username="manager1",    password="pass", role=Role.MANA
 ```
 
 **Flow**: Login engineer → buat proposal → submit → login supervisor → forward → login manager → approve.
+
+### Export Excel DrillTime
+
+Tombol **Export Excel** di halaman detail (termasuk proposal `APPROVED`, hak akses sama dengan detail).
+Export **tidak mengubah database** dan tidak memanggil `recalculate_proposal()`.
+
+- Hanya Windows + desktop Microsoft Excel (`pywin32`). Excel menjadi mesin formula: workbook acuan
+  disalin, sel input di-patch via COM, `CalculateFullRebuild`, lalu disimpan — formula, chart,
+  external link, data validation, dan print area dinamis tetap utuh (divalidasi ulang dari XML).
+- Yang ditulis: identitas well/rig/tanggal, casing rows 36–43 (ROP di kolom S), tubing, markers,
+  tube lengths, operational rates, completion, coring, dan nama paket terpilih di `Tab 3.0!AJ4:AJ15`.
+  Sel formula (days, pounder, title, tubing depth, unit rate, overlap liner) tidak disentuh.
+- Blokir export bila aktivitas section berbeda dari paket `SectionTemplate`-nya
+  (`CasingSection.section_template`), termasuk aktivitas tanpa paket. Pesan error muncul di detail page.
+- Setelah import master/template, jalankan `python manage.py import_drilltime_template "DrillTime_*.xlsx"`
+  untuk mengisi library paket (Tab 2.0 → `SectionTemplate`) dan provenance paket proposal template.
+
+### Test Suite
+
+```bash
+set DJANGO_DEBUG=1 && python manage.py test
+```
+
+`proposals/tests/test_export.py` memuat golden test dengan Excel asli: export fixture BDA-G3 harus
+menghasilkan `A.Proposal!F29:F31` = 28.2292 / 14.4375 / 64.6667 hari (di-skip bila Excel tidak tersedia).
 
 ---
 

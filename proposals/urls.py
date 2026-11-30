@@ -10,6 +10,7 @@ urlpatterns = [
     path("new/", views.proposal_create, name="create"),
     path("new/from-template/<int:template_pk>/", views.proposal_create_from_template, name="create_from_template"),
     path("<int:pk>/", views.proposal_detail, name="detail"),
+    path("<int:pk>/export/excel/", views.proposal_export_excel, name="export_excel"),
     path("<int:pk>/edit/general/", views.proposal_edit_general, name="edit_general"),
     path("<int:pk>/edit/casing/", views.proposal_edit_casing, name="edit_casing"),
     path("<int:pk>/edit/tubing/", views.proposal_edit_tubing, name="edit_tubing"),

@@ -201,3 +201,17 @@ class TestFullWorkflow(ApprovalTestMixin, TestCase):
 
         # Should have 3 audit log entries
         self.assertEqual(ApprovalLog.objects.filter(proposal=p).count(), 3)
+
+
+class TestApprovedEditing(ApprovalTestMixin, TestCase):
+    """APPROVED proposals remain editable for the owner/admin but cannot be resubmitted."""
+
+    def test_approved_is_editable_but_not_submittable(self):
+        p = self._make_proposal(ProposalStatus.APPROVED)
+        self.assertTrue(p.can_edit(self.engineer))
+        self.assertFalse(p.can_submit(self.engineer))
+        self.assertFalse(p.can_edit(self.supervisor))
+
+    def test_rejected_is_not_editable(self):
+        p = self._make_proposal(ProposalStatus.REJECTED)
+        self.assertFalse(p.can_edit(self.engineer))

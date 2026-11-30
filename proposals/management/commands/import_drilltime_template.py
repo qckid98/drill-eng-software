@@ -4,7 +4,9 @@ Import a drilling time template from the Excel workbook.
 Creates a Proposal with status=TEMPLATE containing:
   - Well data from A.Proposal sheet (rows 3-27)
   - CasingSection rows from A.Proposal casing table (rows 36-43)
-  - ProposalActivity rows from Tab 2.0 (section-activity assignments)
+  - SectionTemplate packages + items from Tab 2.0 (the activity library)
+  - ProposalActivity rows from the packages selected in Tab 3.0 AJ4:AJ15,
+    with CasingSection.section_template set to the selected package
   - TubingSpec rows from A.Proposal (rows 49-51)
   - OperationalRate rows from A.Proposal (rows 46-50, cols P-W)
   - FormationMarker rows from A.Proposal (rows 46-48, cols L-M)
@@ -26,6 +28,9 @@ from masterdata.models import (
     DrillingActivity,
     HoleSection,
     MudType,
+    SectionTemplate,
+    SectionTemplateItem,
+    SectionTemplateKind,
 )
 from proposals.models import (
     CasingSection,
@@ -39,9 +44,38 @@ from proposals.models import (
     TubingItem,
 )
 from proposals.services.calc import recalculate_proposal
+from proposals.services.excel_export import SLOT_ROWS
 from wells.models import FormationMarker, Well
 
 User = get_user_model()
+
+_KIND_RANK = {
+    SectionTemplateKind.PRE_SPUD: 0,
+    SectionTemplateKind.DRILLING: 1,
+    SectionTemplateKind.COMPLETION: 2,
+    SectionTemplateKind.RIG_RELEASE: 3,
+}
+
+
+def _package_kind(hole_text: str) -> str:
+    hole_upper = (hole_text or "").upper()
+    if "PRE" in hole_upper or "SPUD" in hole_upper:
+        return SectionTemplateKind.PRE_SPUD
+    if "RIG RE" in hole_upper or "RELEASE" in hole_upper:
+        return SectionTemplateKind.RIG_RELEASE
+    if "COMPLE" in hole_upper:
+        return SectionTemplateKind.COMPLETION
+    return SectionTemplateKind.DRILLING
+
+
+def _renumber_sections(sections):
+    """Keep Pre Spud -> Drilling -> Completion -> Rig Release order."""
+    ordered = sorted(sections, key=lambda s: (_KIND_RANK[s.section_kind], s.order, s.pk))
+    for index, section in enumerate(ordered):
+        if section.order != index:
+            CasingSection.objects.filter(pk=section.pk).update(order=index)
+            section.order = index
+    sections[:] = ordered
 
 
 def _to_decimal(value):
@@ -281,144 +315,154 @@ class Command(BaseCommand):
                 thread=_text(_v(21)),                # col V = THREAD
                 range_spec=_text(_v(22)),            # col W = RANGE
                 casing_title=_text(_v(23)),          # col X = TITLE
+                drilling_rate_m_per_day=_to_decimal(_v(18)) or Decimal("0"),  # col S = ROP
             )
             count += 1
 
         self.stdout.write(f"  CasingSections created: {count}")
 
     # ------------------------------------------------------------------
-    # Tab 2.0 -> ProposalActivity (mapped to CasingSections)
+    # Tab 2.0 (package library) -> SectionTemplate/SectionTemplateItem;
+    # Tab 3.0 AJ4:AJ15 (selected packages) -> CasingSection.section_template
+    # + ProposalActivity rows of the template proposal.
     # ------------------------------------------------------------------
     def _import_tab2_activities(self, proposal):
         if "Tab 2.0" not in self.wb.sheetnames:
             self.stdout.write(self.style.WARNING("  Tab 2.0 missing, skipping activities."))
             return
+        selected = []
+        if "Tab 3.0" in self.wb.sheetnames:
+            tab3 = self.wb["Tab 3.0"]
+            for r in SLOT_ROWS:
+                name = _text(self._get_cell(tab3, r, 36))  # AJ = selected package name
+                if name:
+                    selected.append(name)
+        self.stdout.write(f"  Selected packages (Tab 3.0 AJ4:AJ15): {len(selected)}")
 
+        sections = list(proposal.casing_sections.order_by("order", "pk"))
         ws = self.wb["Tab 2.0"]
-        sections = list(proposal.casing_sections.order_by("order"))
-        if not sections:
-            self.stdout.write(self.style.WARNING("  No casing sections, skipping Tab 2.0."))
-            return
+        current = None  # (SectionTemplate, proposal section or None)
+        items = []
+        counts = {"templates": 0, "items": 0, "activities": 0}
 
-        # Build a lookup: hole_size -> CasingSection
-        # Tab 2.0 col C (idx 2) has hole section info like "Pre Spud", "26", "17.5", etc.
-        # We need to map section types to our CasingSection records
-        section_by_size = {}
-        for s in sections:
-            size_key = str(s.hole_section.size_inch.normalize())
-            section_by_size[size_key] = s
-
-        # Also map special sections
-        # "Pre Spud" -> first section (largest hole or order=0)
-        # "Rig Release" -> last section
-        # "Completion" -> section with is_completion=True
-        first_section = sections[0] if sections else None
-        last_section = sections[-1] if sections else None
-        completion_section = next((s for s in sections if s.is_completion), last_section)
-
-        activity_count = 0
-        current_section = first_section
-        act_order = 0
+        def _flush():
+            nonlocal current, items
+            if current is None:
+                return
+            template, section = current
+            template.items.all().delete()
+            if section is not None:
+                section.activities.all().delete()  # keep the import idempotent
+            SectionTemplateItem.objects.bulk_create(items)
+            counts["templates"] += 1
+            counts["items"] += len(items)
+            if section is not None:
+                ProposalActivity.objects.bulk_create(
+                    ProposalActivity(
+                        casing_section=section, activity=item.activity,
+                        order=item.order, hours_override=item.default_hours,
+                        notes="Imported from Tab 2.0",
+                    )
+                    for item in items
+                )
+                section.section_template = template
+                section.section_type = template.name[:200]
+                section.save(update_fields=["section_template", "section_type"])
+                counts["activities"] += len(items)
+            current, items = None, []
 
         for row in ws.iter_rows(min_row=9, max_row=ws.max_row, values_only=True):
             if not row:
                 continue
-
-            at_num = row[1] if len(row) > 1 else None       # col B = AT number
-            hole_sz = _text(row[2]) if len(row) > 2 else ""  # col C = hole section
-            sect_type = _text(row[3]) if len(row) > 3 else ""  # col D = section type
-            cat1 = _text(row[4]) if len(row) > 4 else ""     # col E = category 1
-            cat2 = _text(row[5]) if len(row) > 5 else ""     # col F = category 2
-            code = _text(row[16]) if len(row) > 16 else ""   # col Q = code
+            at_num = row[1] if len(row) > 1 else None        # col B = package number
+            hole_sz = _text(row[2]) if len(row) > 2 else ""   # col C = hole section
+            sect_type = _text(row[3]) if len(row) > 3 else ""  # col D = package name
+            cat1 = _text(row[4]) if len(row) > 4 else ""      # col E = category 1
+            cat2 = _text(row[5]) if len(row) > 5 else ""      # col F = category 2
+            code = _text(row[16]) if len(row) > 16 else ""    # col Q = code
             hrs = _to_decimal(row[17]) if len(row) > 17 else None  # col R = hours
-            depth = _to_decimal(row[19]) if len(row) > 19 else None  # col T = depth
-
-            # Skip separator/empty rows
             if not cat2 and not cat1:
                 continue
             if "---" in cat2 or "---" in cat1:
                 continue
 
-            # New section group (AT number present)
-            if at_num is not None and at_num != "":
-                act_order = 0
-                # Determine which CasingSection this maps to
-                hole_upper = hole_sz.upper().strip()
-                if "PRE" in hole_upper or "SPUD" in hole_upper:
-                    current_section = first_section
-                elif "RIG RE" in hole_upper or "RELEASE" in hole_upper:
-                    current_section = last_section
-                elif "COMPLE" in hole_upper:
-                    current_section = completion_section
-                else:
-                    # Try to match by hole size number
-                    size_val = _to_decimal(hole_sz)
-                    if size_val is not None:
-                        size_key = str(size_val.normalize())
-                        if size_key in section_by_size:
-                            current_section = section_by_size[size_key]
+            if at_num not in (None, ""):
+                _flush()
+                if not sect_type:
+                    continue
+                kind = _package_kind(hole_sz)
+                hole_section = None
+                if kind == SectionTemplateKind.DRILLING:
+                    size = _to_decimal(hole_sz)
+                    if size is not None:
+                        hole_section = HoleSection.objects.filter(size_inch=size).first()
+                template, _ = SectionTemplate.objects.update_or_create(
+                    name=sect_type[:150],
+                    defaults={"phase_kind": kind, "hole_section": hole_section, "order": int(at_num)},
+                )
+                section = None
+                if sect_type in selected and sections:
+                    section = self._section_for_package(proposal, sections, kind, hole_sz)
+                current = (template, section)
+                items = []
 
-                # Update section_type on the CasingSection
-                if current_section and sect_type:
-                    current_section.section_type = sect_type[:200]
-                    current_section.save(update_fields=["section_type"])
-
-            if current_section is None:
+            if current is None or hrs is None or hrs <= 0:
                 continue
+            activity = self._find_or_create_activity(cat1, cat2, code, hrs)
+            items.append(SectionTemplateItem(
+                template=current[0], order=len(items), activity=activity, default_hours=hrs,
+            ))
+        _flush()
 
-            # Skip rows without valid hours or with #N/A
-            if hrs is None or hrs <= 0:
-                continue
+        if sections:
+            _renumber_sections(sections)
+        self.stdout.write(
+            f"  SectionTemplates: {counts['templates']} ({counts['items']} items), "
+            f"selected activities: {counts['activities']}"
+        )
 
-            # Find matching DrillingActivity from master data
-            activity = None
-            if cat2:
-                # Try exact match on description
-                candidates = DrillingActivity.objects.filter(
-                    description__icontains=cat2[:80]
-                )
-                if candidates.exists():
-                    activity = candidates.first()
-
-            if activity is None and code:
-                # Try match by code
-                candidates = DrillingActivity.objects.filter(code=code[:20])
-                if candidates.exists():
-                    activity = candidates.first()
-
-            if activity is None:
-                # Create a placeholder activity
-                from masterdata.models import ActivityCategoryL1, ActivityCategoryL2
-                l1, _ = ActivityCategoryL1.objects.get_or_create(
-                    name=cat1[:150] or "UNCATEGORIZED",
-                    defaults={"order": 999},
-                )
-                l2, _ = ActivityCategoryL2.objects.get_or_create(
-                    parent=l1,
-                    name=cat1[:250] or "UNCATEGORIZED",
-                    defaults={"order": 0},
-                )
-                activity, _ = DrillingActivity.objects.get_or_create(
-                    category_l2=l2,
-                    code=code[:20] or "---",
-                    description=cat2[:500] or "Unknown activity",
-                    defaults={
-                        "default_hours": hrs or Decimal("0"),
-                        "phase_type": guess_phase_type_simple(cat1),
-                    },
-                )
-
-            ProposalActivity.objects.create(
-                casing_section=current_section,
-                activity=activity,
-                order=act_order,
-                hours_override=hrs,
-                notes=f"Imported from Tab 2.0",
+    def _section_for_package(self, proposal, sections, kind, hole_sz):
+        if kind == SectionTemplateKind.DRILLING:
+            size = _to_decimal(hole_sz)
+            return next(
+                (s for s in sections if s.hole_section and s.hole_section.size_inch == size), None,
             )
-            act_order += 1
-            activity_count += 1
+        section = next((s for s in sections if s.section_kind == kind), None)
+        if section is None:
+            section = CasingSection.objects.create(
+                proposal=proposal,
+                order=max((s.order for s in sections), default=-1) + 1,
+                hole_section=None,
+                section_kind=kind,
+                is_completion=kind == SectionTemplateKind.COMPLETION,
+            )
+            sections.append(section)
+        return section
 
-        self.stdout.write(f"  ProposalActivities created: {activity_count}")
+    def _find_or_create_activity(self, cat1, cat2, code, hrs):
+        candidates = DrillingActivity.objects.filter(description__icontains=cat2[:80])
+        if candidates.exists():
+            return candidates.first()
+        candidates = DrillingActivity.objects.filter(code=code[:20])
+        if candidates.exists():
+            return candidates.first()
+        from masterdata.models import ActivityCategoryL1, ActivityCategoryL2
+        l1, _ = ActivityCategoryL1.objects.get_or_create(
+            name=cat1[:150] or "UNCATEGORIZED", defaults={"order": 999},
+        )
+        l2, _ = ActivityCategoryL2.objects.get_or_create(
+            parent=l1, name=cat1[:250] or "UNCATEGORIZED", defaults={"order": 0},
+        )
+        activity, _ = DrillingActivity.objects.get_or_create(
+            category_l2=l2,
+            code=code[:20] or "---",
+            description=cat2[:500] or "Unknown activity",
+            defaults={
+                "default_hours": hrs or Decimal("0"),
+                "phase_type": guess_phase_type_simple(cat1),
+            },
+        )
+        return activity
 
     # ------------------------------------------------------------------
     # A.Proposal rows 49-51 -> TubingItem

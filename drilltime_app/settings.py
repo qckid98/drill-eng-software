@@ -132,6 +132,16 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# --- Excel export (desktop Excel is the formula/calculation engine) ---
+DRILLTIME_EXCEL_TEMPLATE = Path(
+    os.environ.get(
+        "DRILLTIME_EXCEL_TEMPLATE",
+        BASE_DIR / "DrillTime_ BDA-G3 - Cluster BDA-D1.xlsx",
+    )
+)
+EXCEL_EXPORT_TIMEOUT_SECONDS = int(os.environ.get("EXCEL_EXPORT_TIMEOUT_SECONDS", "120"))
+EXCEL_EXPORT_TEMP_DIR = os.environ.get("EXCEL_EXPORT_TEMP_DIR", "")
+
 # --- Security hardening (production) ---
 CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG

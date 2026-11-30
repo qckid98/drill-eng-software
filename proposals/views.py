@@ -1,8 +1,10 @@
+import io
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Q
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import FileResponse, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
@@ -31,6 +33,7 @@ from .models import (
 )
 from .services import approval
 from .services.calc import recalculate_proposal
+from .services.excel_export import ExcelExportError, export_proposal_to_excel
 
 
 # ---------------------------------------------------------------------------
@@ -269,6 +272,22 @@ def proposal_detail(request, pk):
         "operational_rates": proposal.operational_rates.all(),
         "formation_markers": proposal.well.formation_markers.all(),
     })
+
+
+@login_required
+def proposal_export_excel(request, pk):
+    proposal = get_object_or_404(
+        Proposal.objects.select_related("well", "rig", "created_by"), pk=pk,
+    )
+    if request.user.is_engineer and proposal.created_by != request.user:
+        return HttpResponseForbidden("Anda tidak memiliki akses ke proposal ini.")
+    try:
+        content = export_proposal_to_excel(proposal)
+    except ExcelExportError as exc:
+        messages.error(request, str(exc))
+        return redirect("proposals:detail", pk=pk)
+    filename = f"DrillTime_{proposal.well.name} - {proposal.well.location}.xlsx"
+    return FileResponse(io.BytesIO(content), as_attachment=True, filename=filename)
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ from masterdata.models import (
     HoursCalcMethod,
     MudType,
     RigSpec,
+    SectionTemplate,
 )
 from wells.models import Well
 
@@ -135,12 +136,18 @@ class Proposal(models.Model):
 
     # ---- workflow predicates ----
     def can_edit(self, user) -> bool:
-        if self.status not in (ProposalStatus.DRAFT, ProposalStatus.REVISION):
+        if self.status not in (
+            ProposalStatus.DRAFT, ProposalStatus.REVISION, ProposalStatus.APPROVED,
+        ):
             return False
         return user == self.created_by or user.is_admin_role
 
     def can_submit(self, user) -> bool:
-        return self.can_edit(user) and self.casing_sections.exists()
+        return (
+            self.status in (ProposalStatus.DRAFT, ProposalStatus.REVISION)
+            and self.can_edit(user)
+            and self.casing_sections.exists()
+        )
 
     def can_review(self, user) -> bool:
         return self.status == ProposalStatus.SUBMITTED and user.is_supervisor
@@ -213,6 +220,11 @@ class CasingSection(models.Model):
     section_kind = models.CharField(
         max_length=20, choices=SectionKind.choices, default=SectionKind.DRILLING,
         help_text="Section classification: Pre Spud, Drilling, Completion, or Rig Release.",
+    )
+    section_template = models.ForeignKey(
+        SectionTemplate, on_delete=models.PROTECT, related_name="proposal_sections",
+        null=True, blank=True,
+        help_text="Selected Tab 2.0 activity package; required for Excel export.",
     )
     od_csg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)
     id_csg = models.DecimalField(max_digits=6, decimal_places=3, null=True, blank=True)

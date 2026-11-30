@@ -26,4 +26,6 @@ def apply_template_to_section(section, template, replace=False):
             hours_override=item.default_hours,
         )
 
+    section.section_template = template
+    section.save(update_fields=["section_template"])
     recalculate_proposal(section.proposal)

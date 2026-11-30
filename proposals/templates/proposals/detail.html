@@ -10,6 +10,7 @@
       · <span class="status status-{{ proposal.status|lower }}">{{ proposal.get_status_display }}</span>
     </p>
   </div>
+  <a href="{% url 'proposals:export_excel' proposal.pk %}" class="btn">Export Excel</a>
   {% if can_edit %}
   <div style="display:flex; gap:8px;">
     <a href="{% url 'proposals:edit_general' proposal.pk %}" class="btn">Edit Umum</a>
