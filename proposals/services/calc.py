@@ -78,15 +78,24 @@ class ProposalTotals:
 # Section-level calculation
 # ---------------------------------------------------------------------------
 
+def _is_completion(section) -> bool:
+    from proposals.models import SectionKind
+    return section.section_kind == SectionKind.COMPLETION or section.is_completion
+
+
 def calculate_section_totals(section) -> SectionTotals:
     """Sum effective hours by phase type for a single casing section."""
     drilling_hours = Decimal("0")
     non_drilling_hours = Decimal("0")
     completion_hours = Decimal("0")
 
+    # A completion section is completion work whatever the master activity's
+    # phase_type says: activities are shared across Tab 2.0 packages (K4).
+    completion_section = _is_completion(section)
+
     for pa in section.activities.select_related("activity").all():
         hours = pa.effective_hours or Decimal("0")
-        ptype = pa.activity.phase_type
+        ptype = PhaseType.COMPLETION if completion_section else pa.activity.phase_type
         if ptype == PhaseType.DRILLING:
             drilling_hours += hours
         elif ptype == PhaseType.COMPLETION:
@@ -152,7 +161,7 @@ def calculate_proposal_totals(proposal) -> ProposalTotals:
     for section in proposal.casing_sections.all():
         sum_all_days += section.total_days
 
-        if section.section_kind == SectionKind.COMPLETION or section.is_completion:
+        if _is_completion(section):
             completion += section.total_days
         elif section.section_kind == SectionKind.DRILLING:
             # Only drilling hole sections count toward dry hole days

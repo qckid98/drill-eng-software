@@ -9,7 +9,7 @@ Creates a Proposal with status=TEMPLATE containing:
     with CasingSection.section_template set to the selected package
   - TubingSpec rows from A.Proposal (rows 49-51)
   - OperationalRate rows from A.Proposal (rows 46-50, cols P-W)
-  - FormationMarker rows from A.Proposal (rows 46-48, cols L-M)
+  - FormationMarker rows from A.Proposal (rows 46-53, cols L-M)
   - CompletionSpec from A.Proposal (rows 62-65)
 
 Usage:
@@ -45,7 +45,7 @@ from proposals.models import (
 )
 from proposals.services.calc import recalculate_proposal
 from proposals.services.excel_export import SLOT_ROWS
-from wells.models import FormationMarker, Well
+from wells.models import FormationMarker, ProjectType, Well, WellCategory, WellType
 
 User = get_user_model()
 
@@ -97,6 +97,12 @@ def _text(value):
     if s in ("--------", "#N/A", "#VALUE!", "None"):
         return ""
     return s
+
+
+def _choice(choices, value):
+    """Inverse of the exporter's `get_*_display().upper()` (A.Proposal F10:F12)."""
+    text = _text(value).upper()
+    return next((v for v, label in choices.choices if label.upper() == text), None)
 
 
 class Command(BaseCommand):
@@ -200,6 +206,10 @@ class Command(BaseCommand):
                 "azimuth_deg": _to_decimal(_val(27, 5)),
                 "overlap_liner_7in_m": _to_decimal(_val(24, 5)),
                 "overlap_liner_4in_m": _to_decimal(_val(25, 5)),
+                # F10:F12 — the exporter writes them back upper-cased; keep the workbook's.
+                "project_type": _choice(ProjectType, _val(10, 5)) or ProjectType.DRILLING_COMPLETION,
+                "well_type": _choice(WellType, _val(11, 5)) or WellType.DIRECTIONAL,
+                "well_category": _choice(WellCategory, _val(12, 5)) or WellCategory.DEVELOPMENT,
             },
         )
         self.stdout.write(f"  Well: {well}")
@@ -236,8 +246,7 @@ class Command(BaseCommand):
             created_by=user,
             title=f"Template - {well.name} {well.location}",
             status=ProposalStatus.TEMPLATE,
-            mob_days=_to_decimal(_val(74, 5)) or Decimal("0"),
-            demob_days=_to_decimal(_val(75, 5)) or Decimal("0"),
+            mob_days=_to_decimal(_val(74, 5)) or Decimal("0"),  # F74 "MOB / DEMOB DAYS"; F75 is not demob
             dollar_rate=_to_decimal(_val(60, 5)),  # row 60 col F = KURS DOLLAR
         )
         # Set spud date if available
@@ -344,6 +353,7 @@ class Command(BaseCommand):
         current = None  # (SectionTemplate, proposal section or None)
         items = []
         counts = {"templates": 0, "items": 0, "activities": 0}
+        skipped = []  # jobs in Tab 2.0 without a duration (D3)
 
         def _flush():
             nonlocal current, items
@@ -406,13 +416,21 @@ class Command(BaseCommand):
                 current = (template, section)
                 items = []
 
-            if current is None or hrs is None or hrs <= 0:
+            if current is None:
+                continue
+            if hrs is None or hrs <= 0:
+                skipped.append(f"{current[0].name}: {cat2}")
                 continue
             activity = self._find_or_create_activity(cat1, cat2, code, hrs)
             items.append(SectionTemplateItem(
                 template=current[0], order=len(items), activity=activity, default_hours=hrs,
             ))
         _flush()
+        if skipped:
+            self.stdout.write(self.style.WARNING(
+                f"  {len(skipped)} job tanpa durasi (Tab 2.0!R kosong/#N/A: tidak ada di Tab 1.0), "
+                "dilewati: " + "; ".join(skipped[:10]) + (" …" if len(skipped) > 10 else "")
+            ))
 
         if sections:
             _renumber_sections(sections)
@@ -534,12 +552,13 @@ class Command(BaseCommand):
         self.stdout.write(f"  OperationalRates created: {count}")
 
     # ------------------------------------------------------------------
-    # A.Proposal rows 46-52 col L-M -> FormationMarker (Well + Proposal)
+    # A.Proposal rows 46-53 col L-M -> FormationMarker (Well + Proposal); the
+    # exporter writes 8 rows, so read all 8 or the last marker is lost.
     # ------------------------------------------------------------------
     def _import_formation_markers(self, well, proposal):
         ws = self.wb["A.Proposal"]
         count = 0
-        for r in range(46, 53):
+        for r in range(46, 54):
             row_data = []
             for cell_row in ws.iter_rows(min_row=r, max_row=r, values_only=True):
                 row_data = list(cell_row)

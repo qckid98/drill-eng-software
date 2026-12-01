@@ -330,7 +330,7 @@ Breakdown:
 
 Simplified:
   Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release
-           = SUM(all section days)        (F74/F75 mob/demob: header-only, not in F31)
+           = SUM(all section days)        (F74 "MOB / DEMOB DAYS": header-only, not in F31; F75 "INTERVAL TOTAL PERFO" ≠ demob)
 ```
 
 ---

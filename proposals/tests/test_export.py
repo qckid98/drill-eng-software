@@ -151,7 +151,7 @@ class ReferenceFixtureMixin:
         for index, (name, depth) in enumerate([("Cisubuh", "80"), ("Parigi", "758"), ("CBA", "1234")]):
             FormationMarker.objects.create(well=cls.well, name=name, depth_m=depth, order=index)
         cls.rig = RigSpec.objects.create(
-            platform_name="RIG-U1", floor_height_m="7.62", capacity="750", status="BOR", horsepower=1500,
+            platform_name="RIG-U1", floor_height_m="7.62", capacity="1500", status="BOR", horsepower=750,
         )
         l1 = ActivityCategoryL1.objects.create(name="L1")
         l2 = ActivityCategoryL2.objects.create(parent=l1, name="L2")
@@ -165,7 +165,7 @@ class ReferenceFixtureMixin:
         cls.muds = {name: MudType.objects.create(name=name) for name in ("Gel Water", "KCL Polimer", "HPWBM")}
 
         proposal = Proposal.objects.create(
-            well=cls.well, rig=cls.rig, created_by=cls.engineer, mob_days=0, demob_days=4,
+            well=cls.well, rig=cls.rig, created_by=cls.engineer, mob_days=0,
             dollar_rate=16500, date_input=date(2026, 2, 23), spud_date=date(2026, 11, 2),
         )
         cls.proposal = proposal
@@ -240,9 +240,10 @@ class TestPlan(ReferenceFixtureMixin, TestCase):
         self.assertEqual(identity["F12"], "DEVELOPMENT")
         self.assertEqual(identity["F60"], 16500.0)
         self.assertEqual(identity["F74"], 0.0)
-        self.assertEqual(identity["F75"], 4.0)
+        self.assertNotIn("F75", identity)  # "INTERVAL TOTAL PERFO" is not demob_days
         self.assertEqual(identity["F54"], "RIG-U1")
         self.assertEqual(identity["F56"], 750.0)  # numeric text keeps number kind
+        self.assertEqual(identity["F59"], 1500.0)  # F56 HP / F59 capacity, as in the workbook labels
         self.assertEqual(identity["I62"], "CaCl2")
         self.assertEqual(identity["I65"], 50.0)
         self.assertEqual(identity["L39"], "HPWBM")
@@ -509,3 +510,12 @@ class TestImportCommand(TestCase):
             list(ProposalActivity.objects.filter(casing_section__section_template=template)
                  .order_by("order").values_list("activity_id", flat=True)),
         )
+        # K4: a completion section's days are all completion_days, whatever the
+        # master activities' phase_type (jobs are shared across Tab 2.0 packages).
+        completion = sections[8]
+        self.assertGreater(completion.total_days, 0)
+        self.assertEqual(completion.completion_days, completion.total_days)
+        self.assertEqual(completion.drilling_days, 0)
+        # F56 = horsepower, F59 = capacity, F75 ("INTERVAL TOTAL PERFO") is not demob.
+        self.assertEqual((proposal.rig.horsepower, proposal.rig.capacity), (750, "1500"))
+        self.assertEqual(proposal.demob_days, 0)

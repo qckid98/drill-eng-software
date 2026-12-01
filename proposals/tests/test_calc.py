@@ -138,6 +138,19 @@ class TestCalculateSectionTotals(CalcTestMixin, TestCase):
         self.assertEqual(pa.effective_hours, Decimal("24"))
         self.assertEqual(calculate_section_totals(self.section).drilling_days, Decimal("1.000"))
 
+    def test_completion_section_is_all_completion_days(self):
+        """Completion section: every hour is completion, whatever the master
+        activity's phase_type (jobs are shared across Tab 2.0 packages, K4)."""
+        act = self._create_activity(PhaseType.DRILLING, hours=Decimal("48"))
+        ProposalActivity.objects.create(
+            casing_section=self.section, activity=act, order=1,
+        )
+        self.section.is_completion = True
+        totals = calculate_section_totals(self.section)
+        self.assertEqual(totals.drilling_days, Decimal("0.000"))
+        self.assertEqual(totals.completion_days, Decimal("2.000"))
+        self.assertEqual(totals.total_days, Decimal("2.000"))
+
     def test_drilling_rate_calculation(self):
         """drilling_rate_m_per_day = interval_length / drilling_days."""
         # Section at 500m, no previous section → interval = 500m

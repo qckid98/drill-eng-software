@@ -62,7 +62,8 @@ Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release
          = SUM(all CasingSection.total_days)        # Excel A.Proposal!F31
 ```
 
-`mob_days`/`demob_days` (Excel `F74`/`F75`) are header-only cells; Excel does not add them to `F31`.
+`mob_days` (Excel `F74` "MOB / DEMOB DAYS") is a header-only cell; Excel does not add it to `F31`.
+`F75` ("INTERVAL TOTAL PERFO") is not demob — it is neither imported nor exported.
 
 ### Validasi vs Excel
 

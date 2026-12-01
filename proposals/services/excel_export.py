@@ -126,13 +126,13 @@ def build_export_plan(proposal, template_path, output_path):
         "F26": well.inclination_deg,
         "F27": well.azimuth_deg,
         "F60": proposal.dollar_rate,
+        # F74 "MOB / DEMOB DAYS". F75 ("INTERVAL TOTAL PERFO", 0.0 "MTR") is not demob.
         "F74": proposal.mob_days,
-        "F75": proposal.demob_days,
         "F54": rig.platform_name if rig else None,
         "F55": rig.floor_height_m if rig else None,
-        "F56": rig.capacity if rig else None,
+        "F56": rig.horsepower if rig else None,  # "TARIF HORSE POWER"
         "F57": rig.status if rig else None,
-        "F59": rig.horsepower if rig else None,
+        "F59": rig.capacity if rig else None,  # "KAPASITAS RIG"
     }.items():
         ap(cell, value)
     _date(cells, "A.Proposal", "F9", proposal.date_input)
