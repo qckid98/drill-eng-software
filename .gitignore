@@ -37,7 +37,10 @@ media/
 staticfiles/
 
 # Excel File
-.xlsx
+*.xlsx
+
+# Audit scratch / reports (keep out of the repo)
+tmp/
 
 # Local scripts
 run.bat

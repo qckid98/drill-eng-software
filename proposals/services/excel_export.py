@@ -212,17 +212,27 @@ def build_export_plan(proposal, template_path, output_path):
             ap(f"{column}{64 + index}", getattr(item, field) if item else None)
 
     ordered = sorted(sections, key=lambda s: (s.order, s.pk))
-    packages = [name for name in map(_validate_section_activities, ordered) if name]
+    validated = [(s, _validate_section_activities(s)) for s in ordered]
+    packages = [name for _, name in validated if name]
     if len(packages) > len(SLOT_ROWS):
         raise _too_many("paket aktivitas terpilih", len(SLOT_ROWS))
     for index, row in enumerate(SLOT_ROWS):
         _add(cells, "Tab 3.0", f"AJ{row}", packages[index] if index < len(packages) else None)
+
+    # The worker refuses a 0 here: a selected package that did not sequence
+    # into Tab 3.0 shows up only as F29/F30 = 0 (audit W7/D1).
+    require_positive = []
+    if any(name and s.section_kind == SectionKind.DRILLING for s, name in validated):
+        require_positive.append("F29")  # dry hole days
+    if any(name and _is_completion(s) for s, name in validated):
+        require_positive.append("F30")  # completion days
 
     return {
         "template": str(template_path),
         "output": str(output_path),
         "cells": cells,
         "packages": packages,
+        "require_positive": require_positive,
     }
 
 

@@ -286,6 +286,9 @@ Export **tidak mengubah database** dan tidak memanggil `recalculate_proposal()`.
   Sel formula (days, pounder, title, tubing depth, unit rate, overlap liner) tidak disentuh.
 - Blokir export bila aktivitas section berbeda dari paket `SectionTemplate`-nya
   (`CasingSection.section_template`), termasuk aktivitas tanpa paket. Pesan error muncul di detail page.
+- Setelah recalc, worker menolak hasil yang salah tanpa error Excel: job paket terpilih tanpa durasi
+  (`Tab 2.0!R` error → tidak ada di Tab 1.0), rank sub-section `Tab 3.0!Z` > 21 (slot Chart), atau
+  `F29`/`F30` = 0 padahal paket drilling/completion dipilih.
 - Setelah import master/template, jalankan `python manage.py import_drilltime_template "DrillTime_*.xlsx"`
   untuk mengisi library paket (Tab 2.0 → `SectionTemplate`) dan provenance paket proposal template.
 

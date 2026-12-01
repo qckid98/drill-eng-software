@@ -56,6 +56,7 @@ from proposals.services.excel_export import (
     export_proposal_to_excel,
     validate_workbook,
 )
+from proposals.services.excel_worker import _errors, _package_rows
 from proposals.services.templates import apply_template_to_section
 from wells.models import FormationMarker, Well
 
@@ -223,6 +224,22 @@ class ReferenceFixtureMixin:
             apply_template_to_section(section, template, replace=True)
 
 
+class TestWorkerGuards(SimpleTestCase):
+    """Pure helpers behind the worker's post-recalc checks (audit W2/W7/D1)."""
+
+    def test_package_rows_span_to_next_package(self):
+        names = ["FREETEXT", "PRESPUD PREPARATION", None, "Moving", None, None]
+        self.assertEqual(_package_rows(names, "PRESPUD PREPARATION"), (1, 2))
+        self.assertEqual(_package_rows(names, "Moving"), (3, 5))
+
+    def test_errors_counted_in_any_range_shape(self):
+        na = -2146826246  # what COM returns for #N/A
+        self.assertEqual(_errors(na), 1)  # single cell comes back as a scalar
+        self.assertEqual(_errors((192.0,)), 0)  # one row: flat tuple
+        self.assertEqual(_errors(((192.0,), (na,), ("",))), 1)
+        self.assertEqual(_errors(((0.0,), (None,))), 0)
+
+
 class TestPlan(ReferenceFixtureMixin, TestCase):
 
     def test_plan_maps_every_workbook_input(self):
@@ -230,6 +247,7 @@ class TestPlan(ReferenceFixtureMixin, TestCase):
         plan = build_export_plan(self.proposal, "t.xlsx", "o.xlsx")
         cells = _cells(plan)
         self.assertEqual(plan["packages"], PACKAGE_NAMES)
+        self.assertEqual(plan["require_positive"], ["F29", "F30"])  # drilling + completion packages
         self.assertEqual(plan["template"], "t.xlsx")
         identity = {key: cell["value"] for key, cell in cells.items()}
         self.assertEqual(identity["F13"], "CLUSTER TST-Z9")

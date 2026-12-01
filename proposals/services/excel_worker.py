@@ -13,6 +13,9 @@ from pathlib import Path
 
 XL_CALCULATION_AUTOMATIC = -4105
 XL_CALCULATION_MANUAL = -4135
+TAB2_FIRST_ROW = 8  # Tab 2.0 col D carries the package name on the first row of each block
+TAB2_PACKAGES = f"D{TAB2_FIRST_ROW}:D1182"
+TAB3_RANKS = "Z8:Z638"  # Tab 3.0 col Z: sub-section rank per job row; Chart reads ranks 1..21
 
 
 def _set_value(cell, item):
@@ -27,6 +30,44 @@ def _set_value(cell, item):
         cell.Value = dt.datetime.combine(dt.date.fromisoformat(value), dt.time())
     else:
         cell.Value = value
+
+
+def _package_rows(names, name):
+    """(first, last) indices of a package block in the Tab 2.0 col D listing:
+    the row carrying the name up to the row before the next package name."""
+    start = names.index(name)
+    end = next((i - 1 for i in range(start + 1, len(names)) if names[i]), len(names) - 1)
+    return start, end
+
+
+def _errors(values):
+    """Count Excel error values (#N/A …) in a Range.Value of any shape; numbers
+    come back as floats, errors as negative ints."""
+    if not isinstance(values, tuple):
+        values = ((values,),)
+    elif not isinstance(values[0], tuple):
+        values = (values,)
+    return sum(isinstance(v, int) and v < 0 for row in values for v in row)
+
+
+def _check_result(excel, tab2, tab3, summary, plan, names):
+    """Reject results that are not errors in Excel but are wrong (audit W2/W7/D1)."""
+    # A job missing from Tab 1.0 gives #N/A hours that silently drop out of F29:F31.
+    for name in plan["packages"]:
+        start, end = _package_rows(names, name)
+        errors = _errors(tab2.Range(f"R{TAB2_FIRST_ROW + start}:R{TAB2_FIRST_ROW + end}").Value)
+        if errors:
+            raise ValueError(f"Job tanpa durasi (tidak ada di Tab 1.0): {errors} di paket {name}.")
+    # Chart has 21 sub-section slots (VLOOKUP on the Tab 3.0 rank); ranks beyond
+    # 21 are silently dropped from F29:F31.
+    if excel.WorksheetFunction.Max(tab3.Range(TAB3_RANKS)) > 21:
+        raise ValueError("Sub-section paket terpilih melebihi 21 slot Chart; F29/F30 akan terpotong.")
+    for address in ("F29", "F30", "F31"):
+        if excel.WorksheetFunction.IsError(summary.Range(address)):
+            raise ValueError(f"Excel menghasilkan error pada A.Proposal!{address}.")
+    for address in plan.get("require_positive", ()):
+        if (summary.Range(address).Value or 0) <= 0:
+            raise ValueError(f"A.Proposal!{address} = 0 padahal paketnya dipilih; hasil tidak masuk akal.")
 
 
 def run(plan_path):
@@ -56,10 +97,8 @@ def run(plan_path):
         sheets = workbook.Worksheets
 
         # Tab 3.0 AJ4:AJ15 dropdown source is the package list in Tab 2.0 col D.
-        known = {
-            value for (value,) in sheets("Tab 2.0").Range("D8:D1182").Value
-            if isinstance(value, str) and value.strip()
-        }
+        names = [row[0] for row in sheets("Tab 2.0").Range(TAB2_PACKAGES).Value]
+        known = {value for value in names if isinstance(value, str) and value.strip()}
         missing = [name for name in plan["packages"] if name not in known]
         if missing:
             raise ValueError(f"Paket tidak tersedia di workbook: {', '.join(missing)}")
@@ -78,10 +117,7 @@ def run(plan_path):
         )
 
         excel.CalculateFullRebuild()
-        summary = sheets("A.Proposal")
-        for address in ("F29", "F30", "F31"):
-            if excel.WorksheetFunction.IsError(summary.Range(address)):
-                raise ValueError(f"Excel menghasilkan error pada A.Proposal!{address}.")
+        _check_result(excel, sheets("Tab 2.0"), sheets("Tab 3.0"), sheets("A.Proposal"), plan, names)
         excel.Calculation = XL_CALCULATION_AUTOMATIC
         workbook.Close(SaveChanges=True)
         workbook = None
