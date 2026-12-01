@@ -15,7 +15,6 @@ from django.urls import reverse
 from masterdata.models import (
     DrillingActivity,
     HoleSection,
-    HoursCalcMethod,
     MudType,
     RigSpec,
     SectionTemplate,
@@ -340,13 +339,11 @@ class ProposalActivity(models.Model):
     An activity picked from the master library and assigned to a casing
     section. Replaces a row from the Excel Tab 2.0 sheet.
 
-    Hours determination follows Excel Tab 1.0 logic:
-    - FIXED activities: use default_hours from master (or hours_override)
-    - INTERVAL_ROP activities: calculated as interval/ROP×24 by calc.py
-    - RATE_BASED activities: calculated from operational rates by calc.py
-    - MANUAL activities: engineer must provide hours_override
+    Hours come from the workbook (Tab 2.0!R at import time): hours_override
+    when set, else the master default_hours. hours_calc_method is only a label
+    from Tab 1.0 — nothing in Django recomputes hours; Excel does (on export).
 
-    adjusting_hours = additional time on top of calculated/default hours
+    adjusting_hours = additional time on top of the default hours
     (Excel col Y in Tab 1.0).
     """
 
@@ -365,6 +362,8 @@ class ProposalActivity(models.Model):
         max_digits=8, decimal_places=2, default=0,
         help_text="Additional hours on top of STD hours (Excel Tab 1.0 col Y 'ADJUSTING').",
     )
+    # ponytail: legacy column, no longer written (Excel owns the formula);
+    # drop it with a migration when convenient.
     calculated_hours = models.DecimalField(
         max_digits=8, decimal_places=2, null=True, blank=True,
         help_text="Cached result of formula calculation (set by calc.py for INTERVAL_ROP/RATE_BASED).",
@@ -379,27 +378,16 @@ class ProposalActivity(models.Model):
 
     @property
     def effective_hours(self) -> Decimal:
-        """Determine final hours for this activity.
+        """Final hours.
 
-        Priority:
-        1. hours_override (engineer manually set total hours)
-        2. calculated_hours + adjusting_hours (for INTERVAL_ROP / RATE_BASED)
-        3. default_hours + adjusting_hours (for FIXED)
+        1. hours_override (workbook result / engineer total; replaces everything)
+        2. default_hours + adjusting_hours (master default)
         """
         if self.hours_override is not None:
             return self.hours_override
-
-        base = Decimal("0")
-        calc_method = self.activity.hours_calc_method
-
-        if calc_method in (HoursCalcMethod.INTERVAL_ROP, HoursCalcMethod.RATE_BASED):
-            # Use cached calculated value (set by calc.py)
-            base = self.calculated_hours or Decimal("0")
-        else:
-            # FIXED or MANUAL: use master default
-            base = self.activity.default_hours or Decimal("0")
-
-        return base + (self.adjusting_hours or Decimal("0"))
+        return (self.activity.default_hours or Decimal("0")) + (
+            self.adjusting_hours or Decimal("0")
+        )
 
     @property
     def effective_days(self) -> Decimal:

@@ -46,21 +46,23 @@ Meniru flow workbook Excel secara presisi:
 └──────────────────────┘               └──────────────────────────────────┘
 ```
 
-### Hours Calculation Methods
+### Hours Calculation
 
-| Method | Formula | Contoh |
-|--------|---------|--------|
-| `FIXED` | `default_hours` | Rig Up 1500 HP = 144 hrs |
-| `INTERVAL_ROP` | `(depth − prev_depth) / ROP × 24` | Drilling Formation 17½" |
-| `RATE_BASED` | `depth / length_per_stand × rate / 60` | POOH Bit, RIH Casing |
-| `MANUAL` | Engineer input langsung | Custom activities |
+Hours are computed by the Excel workbook (`Tab 1.0!X` → rounded to 0.5 h in `Z` → `Tab 2.0!R`)
+and stored as `ProposalActivity.hours_override` at import (`SectionTemplateItem.default_hours`).
+Django only sums `effective_hours` = `hours_override`, else `default_hours` + `adjusting_hours`.
+`DrillingActivity.hours_calc_method` (FIXED / INTERVAL_ROP / RATE_BASED / MANUAL) is a label only —
+nothing in Django recomputes hours. Changing depth, ROP or operational rates in Django changes
+the exported workbook, not the totals shown in the app.
 
 ### Rig Days Formula
 
 ```
-Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release + Mob + Demob
-         = SUM(all CasingSection.total_days) + mob_days + demob_days
+Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release
+         = SUM(all CasingSection.total_days)        # Excel A.Proposal!F31
 ```
+
+`mob_days`/`demob_days` (Excel `F74`/`F75`) are header-only cells; Excel does not add them to `F31`.
 
 ### Validasi vs Excel
 

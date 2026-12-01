@@ -329,8 +329,8 @@ Breakdown:
   = 64.6 ≈ 64.7      (rounding)
 
 Simplified:
-  Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release + Mob + Demob
-           = SUM(all section days) + mob + demob
+  Rig Days = Pre Spud + Drilling Sections + Completion + Rig Release
+           = SUM(all section days)        (F74/F75 mob/demob: header-only, not in F31)
 ```
 
 ---

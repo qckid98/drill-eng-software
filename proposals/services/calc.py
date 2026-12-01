@@ -1,38 +1,39 @@
 """
-Drilling-time calculation engine.
+Drilling-time totals.
 
-This module is the Python-side replacement for the formula network in the
-source workbook (sheets `A.Proposal`, `Tab 1.0`, `Tab 2.0`, `Tab 3.0`, `Chart`).
+Excel is the source of truth for activity hours: the workbook computes every
+job's hours from its inputs (Tab 1.0!X → Z → Tab 2.0!R) and the importer stores
+that result as hours_override (via SectionTemplateItem.default_hours). This
+module only sums those hours; it never recomputes them. Changing depth, ROP or
+operational rates in Django changes the exported workbook, not the totals below.
 
 Calculation flow (mirrors Excel):
-1. For each ProposalActivity, compute hours based on its calc_method:
-   - FIXED: use default_hours from master activity
-   - INTERVAL_ROP: (interval_m / drilling_rate) × 24
-   - RATE_BASED: calculated from operational rates (depth, stands, joints)
-   - MANUAL: engineer provides hours_override
-   Then add adjusting_hours on top.
+1. Per ProposalActivity: hours = effective_hours
+   (hours_override, else master default_hours) + adjusting_hours.
 
 2. Per casing section:
-     drilling_days      = Σ(hours of DRILLING activities)      / 24
-     non_drilling_days  = Σ(hours of NON_DRILLING activities)  / 24
-     completion_days    = Σ(hours of COMPLETION activities)    / 24
-     total_days         = drilling + non_drilling + completion
-     calculated_rate    = interval_length_m / drilling_days
+      drilling_days      = Σ(hours of DRILLING activities)      / 24
+      non_drilling_days  = Σ(hours of NON_DRILLING activities)  / 24
+      completion_days    = Σ(hours of COMPLETION activities)    / 24
+      total_days         = drilling + non_drilling + completion
+      calculated_rate    = interval_length_m / drilling_days
 
 3. Per proposal (matches Excel A.Proposal formulas):
      total_dryhole_days    = Σ total_days of non-completion sections
      total_completion_days = Σ total_days of completion sections
-     total_rig_days        = SUM(all section days) + mob + demob
+     total_rig_days        = SUM(all section days)
 
-   Excel formula (A.Proposal row 31):
+   Excel formula (A.Proposal F31):
      RIG DAYS = MAX(Chart!CA) − MAX(Chart!BZ) + SUM(F29:J30)
-   Which simplifies to: all_section_days + mob + demob
+   which simplifies to: all_section_days (Pre Spud + drilling holes +
+   Completion + Rig Release). F74/F75 (mob/demob) are header-only cells with
+   no formula consumers, so they are NOT added.
 """
 
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP
 
-from masterdata.models import HoursCalcMethod, PhaseType
+from masterdata.models import PhaseType
 
 
 Q3 = Decimal("0.001")
@@ -74,168 +75,16 @@ class ProposalTotals:
 
 
 # ---------------------------------------------------------------------------
-# Activity hours calculation (replaces Excel Tab 1.0 formulas)
-# ---------------------------------------------------------------------------
-
-def calculate_activity_hours(proposal_activity) -> Decimal:
-    """Calculate STD hours for a single ProposalActivity based on its calc_method.
-
-    This replaces Excel Tab 1.0 col X formulas:
-    - FIXED: return default_hours
-    - INTERVAL_ROP: (interval / ROP) × 24
-    - RATE_BASED: depth-based calculation using operational rates
-    - MANUAL: return 0 (engineer must override)
-
-    Does NOT include adjusting_hours — that's added by effective_hours property.
-    """
-    activity = proposal_activity.activity
-    section = proposal_activity.casing_section
-    calc_method = activity.hours_calc_method
-
-    if calc_method == HoursCalcMethod.FIXED:
-        return _d(activity.default_hours)
-
-    if calc_method == HoursCalcMethod.INTERVAL_ROP:
-        return _calc_interval_rop(section)
-
-    if calc_method == HoursCalcMethod.RATE_BASED:
-        return _calc_rate_based(proposal_activity)
-
-    # MANUAL — no automatic calculation
-    return Decimal("0")
-
-
-def _calc_interval_rop(section) -> Decimal:
-    """Excel formula: =(depth_current - depth_previous) / ROP × 24
-
-    Where:
-    - depth_current = section.depth_m
-    - depth_previous = previous section's depth_m (by order)
-    - ROP = section.drilling_rate_m_per_day (input from A.Proposal casing table)
-    """
-    depth = _d(section.depth_m)
-    prev_depth = _d(section.previous_depth)
-    rop = _d(section.drilling_rate_m_per_day)
-
-    if rop <= 0 or depth <= 0:
-        return Decimal("0")
-
-    interval = depth - prev_depth
-    if interval <= 0:
-        return Decimal("0")
-
-    # (interval_m / ROP_m_per_day) × 24 hours_per_day
-    return (interval / rop) * Decimal("24")
-
-
-def _calc_rate_based(proposal_activity) -> Decimal:
-    """Rate-based calculation for RIH/POOH/Trip activities.
-
-    Uses operational rates from the proposal:
-    - LENGTH_PER_STAND (m)
-    - RATE_RIH_POOH (min/stand)
-    - RATE_RUNNING_CASING (min/joint)
-    - RATE_STAND_UP (min/stand)
-    - LENGTH_PER_JOINT (m)
-
-    Common formulas from Excel:
-    - RIH/POOH: (depth / length_per_stand) × rate_min_per_stand / 60
-    - Running Casing: (depth / length_per_joint) × rate_min_per_joint / 60
-    - Trip: (depth / length_per_stand) × rate_min_per_stand / 60 × 2 (round trip)
-
-    Falls back to default_hours if rates not available.
-    """
-    section = proposal_activity.casing_section
-    activity = proposal_activity.activity
-    proposal = section.proposal
-
-    depth = _d(section.depth_m)
-    if depth <= 0:
-        return _d(activity.default_hours)
-
-    # Get operational rates from proposal
-    rates = _get_operational_rates(proposal)
-    if not rates:
-        return _d(activity.default_hours)
-
-    desc_upper = activity.description.upper()
-
-    # Determine which rate formula to use based on activity description
-    if any(kw in desc_upper for kw in ("RIH CASING", "RUNNING CASING", "RUN CASING")):
-        length_per_joint = rates.get("LENGTH_PER_JOINT", Decimal("0"))
-        rate_per_joint = rates.get("RATE_RUNNING_CASING", Decimal("0"))
-        if length_per_joint > 0 and rate_per_joint > 0:
-            joints = depth / length_per_joint
-            return (joints * rate_per_joint) / Decimal("60")
-
-    elif any(kw in desc_upper for kw in ("POOH", "RIH", "TRIP", "ROUND TRIP")):
-        length_per_stand = rates.get("LENGTH_PER_STAND", Decimal("0"))
-        rate_per_stand = rates.get("RATE_RIH_POOH", Decimal("0"))
-        if length_per_stand > 0 and rate_per_stand > 0:
-            stands = depth / length_per_stand
-            hours = (stands * rate_per_stand) / Decimal("60")
-            # Round trip = ×2
-            if "ROUND TRIP" in desc_upper or "TRIP" in desc_upper:
-                hours = hours * Decimal("2")
-            return hours
-
-    elif "STAND" in desc_upper or "STAND-UP" in desc_upper or "STANDUP" in desc_upper:
-        length_per_stand = rates.get("LENGTH_PER_STAND", Decimal("0"))
-        rate_stand_up = rates.get("RATE_STAND_UP", Decimal("0"))
-        if length_per_stand > 0 and rate_stand_up > 0:
-            stands = depth / length_per_stand
-            return (stands * rate_stand_up) / Decimal("60")
-
-    # Fallback to default hours if no matching rate formula
-    return _d(activity.default_hours)
-
-
-def _get_operational_rates(proposal) -> dict:
-    """Extract operational rates from proposal as a dict.
-
-    Maps rate_name keywords to Decimal values.
-    """
-    rates = {}
-    for rate in proposal.operational_rates.all():
-        name_upper = rate.rate_name.upper()
-        value = _d(rate.value)
-        if "LENGTH PER STAND" in name_upper:
-            rates["LENGTH_PER_STAND"] = value
-        elif "RIH" in name_upper or "POOH" in name_upper:
-            rates["RATE_RIH_POOH"] = value
-        elif "RUNNING CASING" in name_upper or "RUN CASING" in name_upper:
-            rates["RATE_RUNNING_CASING"] = value
-        elif "STAND-UP" in name_upper or "STAND UP" in name_upper or "STANDUP" in name_upper:
-            rates["RATE_STAND_UP"] = value
-        elif "LENGTH PER JOINT" in name_upper or "JOINT" in name_upper:
-            rates["LENGTH_PER_JOINT"] = value
-    return rates
-
-
-# ---------------------------------------------------------------------------
 # Section-level calculation
 # ---------------------------------------------------------------------------
 
 def calculate_section_totals(section) -> SectionTotals:
-    """Calculate drilling time totals for a single casing section.
-
-    First computes calculated_hours for INTERVAL_ROP/RATE_BASED activities,
-    then sums hours by phase type.
-    """
+    """Sum effective hours by phase type for a single casing section."""
     drilling_hours = Decimal("0")
     non_drilling_hours = Decimal("0")
     completion_hours = Decimal("0")
 
     for pa in section.activities.select_related("activity").all():
-        # Compute and cache calculated_hours for formula-based activities
-        if pa.activity.hours_calc_method in (
-            HoursCalcMethod.INTERVAL_ROP, HoursCalcMethod.RATE_BASED
-        ):
-            computed = calculate_activity_hours(pa)
-            if pa.calculated_hours != computed:
-                pa.calculated_hours = computed
-                pa.save(update_fields=["calculated_hours"])
-
         hours = pa.effective_hours or Decimal("0")
         ptype = pa.activity.phase_type
         if ptype == PhaseType.DRILLING:
@@ -290,8 +139,9 @@ def calculate_proposal_totals(proposal) -> ProposalTotals:
     Excel breakdown:
       - DRY HOLE BASED (DAYS) = SUM(R36:R42) — total_days of non-completion sections
       - COMPLETION BASED (DAYS) = SUM(R43) — total_days of completion sections
-      - RIG DAYS = all_sections_total + mob + demob
-        (includes Pre Spud, all drilling holes, Completion, Rig Release)
+      - RIG DAYS = all_sections_total
+        (includes Pre Spud, all drilling holes, Completion, Rig Release;
+        F74/F75 mob/demob are header-only and not added)
     """
     from proposals.models import SectionKind
 
@@ -310,11 +160,8 @@ def calculate_proposal_totals(proposal) -> ProposalTotals:
         # Pre Spud and Rig Release contribute to rig_days but NOT to
         # dryhole or completion (matches Excel SUMIFS exclusion)
 
-    rig_days = (
-        sum_all_days
-        + _d(proposal.mob_days)
-        + _d(proposal.demob_days)
-    )
+    # F31 = MAX(CA) − MAX(BZ) + SUM(F29:J30): mob/demob (F74/F75) are not added.
+    rig_days = sum_all_days
 
     return ProposalTotals(
         total_dryhole_days=_q(dryhole, Q2),

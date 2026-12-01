@@ -51,6 +51,10 @@ class AFECalcTestMixin:
             proposal=cls.proposal, hole_section=cls.hole,
             depth_m=Decimal("2000"), order=1,
         )
+        # The section signal recalculated the proposal (0 days: no activities,
+        # and Excel F31 does not add mob/demob); restore the driver under test.
+        cls.proposal.total_rig_days = Decimal("30")
+        cls.proposal.save(update_fields=["total_rig_days"])
 
         # Create templates
         cls.tpl_tangible = AFETemplate.objects.create(
@@ -132,10 +136,9 @@ class TestRecalculateAFE(AFECalcTestMixin, TestCase):
         afe = self._make_afe_with_lines(contingency=Decimal("0"))
         recalculate_afe(afe)
         afe.refresh_from_db()
-        # rig_days from ProposalDrivers = proposal.total_rig_days
-        # After signal recalc: 0 section days + 3 mob + 2 demob = 5
-        # 80000 / 5 = 16000.00
-        self.assertEqual(afe.cost_per_day_usd, Decimal("16000.00"))
+        # rig_days from ProposalDrivers = proposal.total_rig_days (30)
+        # 80000 / 30 = 2666.67
+        self.assertEqual(afe.cost_per_day_usd, Decimal("2666.67"))
 
     def test_subtotal_rows_excluded(self):
         """Subtotal rows should not contribute to tangible/intangible sums."""

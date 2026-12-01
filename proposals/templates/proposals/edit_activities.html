@@ -60,7 +60,7 @@
             <th style="width:50px;">Urut</th>
             <th>Aktivitas</th>
             <th style="width:50px; text-align:center;">Calc</th>
-            <th style="width:100px;" class="num">Std/Calc Hrs</th>
+            <th style="width:100px;" class="num">Std Hrs</th>
             <th style="width:100px;">Adjusting</th>
             <th style="width:100px;">Override</th>
             <th style="width:100px;" class="num">Effective</th>
@@ -87,9 +87,7 @@
               </td>
               <td class="num" style="color:#A0ADB8;">
                 {% if f.instance.pk and f.instance.activity_id %}
-                  {% if f.instance.calculated_hours %}{{ f.instance.calculated_hours }}
-                  {% else %}{{ f.instance.activity.default_hours }}
-                  {% endif %}
+                  {{ f.instance.activity.default_hours }}
                 {% endif %}
               </td>
               <td>{{ f.adjusting_hours }}</td>

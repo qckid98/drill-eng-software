@@ -39,11 +39,12 @@
     <div class="unit">days</div>
   </div>
   <div class="tile">
-    <div class="label">Rig Days (incl. mob/demob)</div>
+    <div class="label">Rig Days</div>
     <div class="value">{{ proposal.total_rig_days }}</div>
     <div class="unit">days</div>
   </div>
 </div>
+<p style="font-size:12px;color:#718096;margin:8px 0 0;">Jam per aktivitas = hasil Excel saat import. Ubah depth/ROP/rate hanya memengaruhi file export, bukan total di atas.</p>
 
 {# ============ Timeline ============ #}
 {% if proposal.spud_date %}
@@ -230,7 +231,7 @@
                   {% endwith %}
                 </td>
                 <td class="num" style="color:#A0ADB8;">
-                  {% if a.calculated_hours %}{{ a.calculated_hours }}{% else %}{{ a.activity.default_hours }}{% endif %}
+                  {{ a.activity.default_hours }}
                 </td>
                 <td class="num" style="color:#8DC63F;">{% if a.adjusting_hours %}+{{ a.adjusting_hours }}{% endif %}</td>
                 <td class="num" style="font-weight:600;">{{ a.effective_hours }}</td>

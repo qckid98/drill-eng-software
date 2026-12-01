@@ -16,6 +16,7 @@ from masterdata.models import (
     ActivityCategoryL2,
     DrillingActivity,
     HoleSection,
+    HoursCalcMethod,
     PhaseType,
 )
 from proposals.models import CasingSection, Proposal, ProposalActivity
@@ -124,6 +125,19 @@ class TestCalculateSectionTotals(CalcTestMixin, TestCase):
         totals = calculate_section_totals(self.section)
         self.assertEqual(totals.drilling_days, Decimal("2.000"))
 
+    def test_hours_calc_method_is_label_only(self):
+        """Excel owns the formula: nothing in Django writes calculated_hours
+        (K3 crash path), and without override a formula job uses default_hours."""
+        act = self._create_activity(PhaseType.DRILLING, hours=Decimal("24"))
+        act.hours_calc_method = HoursCalcMethod.RATE_BASED
+        act.save(update_fields=["hours_calc_method"])
+        pa = ProposalActivity.objects.create(
+            casing_section=self.section, activity=act, order=1,
+        )
+        self.assertIsNone(pa.calculated_hours)
+        self.assertEqual(pa.effective_hours, Decimal("24"))
+        self.assertEqual(calculate_section_totals(self.section).drilling_days, Decimal("1.000"))
+
     def test_drilling_rate_calculation(self):
         """drilling_rate_m_per_day = interval_length / drilling_days."""
         # Section at 500m, no previous section → interval = 500m
@@ -187,7 +201,7 @@ class TestCalculateProposalTotals(CalcTestMixin, TestCase):
         )
 
     def test_sum_based_rig_days(self):
-        """total_rig_days = SUM(all section total_days) + mob + demob."""
+        """total_rig_days = SUM(all section total_days); mob/demob are not added (Excel F31)."""
         drill_act = self._create_activity(PhaseType.DRILLING, hours=Decimal("48"))
         comp_act = self._create_activity(PhaseType.COMPLETION, hours=Decimal("72"))
 
@@ -214,16 +228,15 @@ class TestCalculateProposalTotals(CalcTestMixin, TestCase):
         totals = calculate_proposal_totals(self.proposal)
         self.assertEqual(totals.total_dryhole_days, Decimal("2.00"))
         self.assertEqual(totals.total_completion_days, Decimal("3.00"))
-        # SUM(2 + 3) + 3 mob + 2 demob = 10
-        self.assertEqual(totals.total_rig_days, Decimal("10.00"))
+        # SUM(2 + 3); mob 3 + demob 2 are header-only in Excel (F74/F75), not in F31
+        self.assertEqual(totals.total_rig_days, Decimal("5.00"))
 
     def test_empty_proposal(self):
-        """Proposal with no sections should have mob+demob as rig days."""
+        """Proposal with no sections has zero rig days (mob/demob not added)."""
         totals = calculate_proposal_totals(self.proposal)
         self.assertEqual(totals.total_dryhole_days, Decimal("0.00"))
         self.assertEqual(totals.total_completion_days, Decimal("0.00"))
-        # 0 + 3 + 2 = 5
-        self.assertEqual(totals.total_rig_days, Decimal("5.00"))
+        self.assertEqual(totals.total_rig_days, Decimal("0.00"))
 
     def test_recalculate_proposal_persists(self):
         """recalculate_proposal should save cached totals to DB."""
@@ -239,6 +252,6 @@ class TestCalculateProposalTotals(CalcTestMixin, TestCase):
         recalculate_proposal(self.proposal)
         self.proposal.refresh_from_db()
 
-        # 48h / 24 = 2 days drilling + 3 mob + 2 demob = 7
+        # 48h / 24 = 2 days drilling; mob/demob (3 + 2) are not added
         self.assertEqual(self.proposal.total_dryhole_days, Decimal("2.00"))
-        self.assertEqual(self.proposal.total_rig_days, Decimal("7.00"))
+        self.assertEqual(self.proposal.total_rig_days, Decimal("2.00"))
