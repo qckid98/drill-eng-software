@@ -42,6 +42,7 @@ from masterdata.models import (
 from proposals.models import (
     CasingSection,
     CompletionSpec,
+    CoringInterval,
     OperationalRate,
     Proposal,
     ProposalActivity,
@@ -345,11 +346,16 @@ class TestPlan(ReferenceFixtureMixin, TestCase):
 
     def test_clone_keeps_package_provenance(self):
         self.apply_packages()
+        CoringInterval.objects.create(completion_spec=self.proposal.completion_spec, order=0, depth_from_m=D("1500"))
         self.proposal.status = ProposalStatus.TEMPLATE
         self.proposal.save()
         clone = self.proposal.clone_from_template(self.engineer, self.well)
         plan = build_export_plan(clone, "t.xlsx", "o.xlsx")
         self.assertEqual(plan["packages"], PACKAGE_NAMES)
+        # Export inputs the clone must carry (else the workbook cells are blanked).
+        self.assertEqual(clone.tube_length_ranges.count(), self.proposal.tube_length_ranges.count())
+        self.assertEqual((clone.completion_spec.coring_intervals.count(), clone.completion_spec.salt_type), (1, "CaCl2"))
+        self.assertNotEqual(clone.completion_spec.pk, CompletionSpec.objects.get(proposal_id=self.proposal.pk).pk)
 
 
 class TestValidateWorkbook(SimpleTestCase):

@@ -197,6 +197,25 @@ class Proposal(models.Model):
             rate.pk = None
             rate.proposal = new_proposal
             rate.save()
+        # Clone tube lengths and completion spec (+ coring): the exporter
+        # writes them, so a clone without them would blank P46:Q49 / I62:I65.
+        for item in self.tube_length_ranges.all():
+            item.pk = None
+            item.proposal = new_proposal
+            item.save()
+        try:
+            spec = self.completion_spec
+        except CompletionSpec.DoesNotExist:
+            pass
+        else:
+            intervals = list(spec.coring_intervals.all())  # before spec.pk is cleared
+            spec.pk = None
+            spec.proposal = new_proposal
+            spec.save()
+            for interval in intervals:
+                interval.pk = None
+                interval.completion_spec = spec
+                interval.save()
         return new_proposal
 
 
