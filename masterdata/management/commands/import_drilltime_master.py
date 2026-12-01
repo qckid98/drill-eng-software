@@ -531,9 +531,9 @@ class Command(BaseCommand):
         RigSpec.objects.update_or_create(
             platform_name=platform_name[:100],
             defaults={
-                "horsepower": horsepower or 1500,
+                "horsepower": horsepower,  # no guess: the template's F56 "TARIF HORSE POWER" is 750, not 1500
                 "floor_height_m": floor_height,
-                "capacity": "",
+                # capacity is not on the master sheet; leave whatever the template import wrote
                 "status": "Active",
                 "notes": "Seeded from A.Proposal sheet",
             },
