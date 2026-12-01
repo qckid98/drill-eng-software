@@ -10,6 +10,7 @@ Tests for the Excel export (proposals.services.excel_export / excel_worker).
 - import_drilltime_template backfills SectionTemplate provenance
 """
 import functools
+import io
 import os
 import tempfile
 import unittest
@@ -537,3 +538,24 @@ class TestImportCommand(TestCase):
         # F56 = horsepower, F59 = capacity, F75 ("INTERVAL TOTAL PERFO") is not demob.
         self.assertEqual((proposal.rig.horsepower, proposal.rig.capacity), (750, "1500"))
         self.assertEqual(proposal.demob_days, 0)
+
+        # Coring rows M/O/Q 64-73 (the exporter's cells) -> CoringInterval.
+        from proposals.management.commands.import_drilltime_template import Command
+
+        class _Sheet:
+            def __init__(self, rows):
+                self.rows = rows
+
+            def iter_rows(self, min_row, max_row, values_only=True):
+                for r in range(min_row, max_row + 1):
+                    yield self.rows.get(r, ())
+
+        row = lambda cells: [cells.get(c) for c in range(17)]  # noqa: E731
+        cmd = Command()
+        cmd.stdout = io.StringIO()
+        cmd.wb = {"A.Proposal": _Sheet({64: row({12: 1500, 14: 30, 16: "8.5"}), 66: row({12: 1600})})}
+        cmd._import_completion_spec(proposal)
+        self.assertEqual(
+            list(proposal.completion_spec.coring_intervals.values_list("order", "depth_from_m", "coring_mtrg_m", "oh_section_inch")),
+            [(0, D("1500"), D("30"), D("8.5")), (1, D("1600"), None, None)],
+        )

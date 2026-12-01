@@ -7,7 +7,6 @@ from masterdata.models import (
     ActivityCategoryL2,
     DrillingActivity,
     HoleSection,
-    HoursCalcMethod,
     MudType,
     RigSpec,
 )

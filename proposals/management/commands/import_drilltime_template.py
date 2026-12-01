@@ -35,6 +35,7 @@ from masterdata.models import (
 from proposals.models import (
     CasingSection,
     CompletionSpec,
+    CoringInterval,
     FormationMarker as ProposalFormationMarker,
     OperationalRate,
     Proposal,
@@ -653,16 +654,14 @@ class Command(BaseCommand):
         self.stdout.write(f"  RigSpec: {rig.platform_name} ({'created' if created else 'updated'})")
 
     # ------------------------------------------------------------------
-    # A.Proposal rows 62-65 -> CompletionSpec
-    # Row 62: Jenis Garam (col I=8) = CaCl2
-    # Row 63: SG CF (col I=8) = 1.2
-    # Row 64: Yield per SG (col I=8) = 101.8
-    # Row 65: Packaging (col I=8) = 50 kg/sax
+    # A.Proposal rows 62-65 -> CompletionSpec; rows 64-73 -> CoringInterval
+    # (L = NO, M = CORING DEPTH mMD, O = CORING MTRG, Q = OH Sec.; N/P units).
+    # Same cells the exporter writes; depth_to_m has no workbook column.
     # ------------------------------------------------------------------
     def _import_completion_spec(self, proposal):
         ws = self.wb["A.Proposal"]
         rows = {}
-        for r in range(62, 70):
+        for r in range(62, 74):
             row_data = []
             for cell_row in ws.iter_rows(min_row=r, max_row=r, values_only=True):
                 row_data = list(cell_row)
@@ -672,7 +671,7 @@ class Command(BaseCommand):
             r = rows.get(row_num, [])
             return r[col_idx] if col_idx < len(r) else None
 
-        CompletionSpec.objects.update_or_create(
+        spec, _ = CompletionSpec.objects.update_or_create(
             proposal=proposal,
             defaults={
                 "salt_type": _text(_val(62, 8)) or "CaCl2",   # col I row 62
@@ -681,7 +680,20 @@ class Command(BaseCommand):
                 "packaging_kg_per_sax": _to_decimal(_val(65, 8)),  # col I row 65
             },
         )
-        self.stdout.write("  CompletionSpec created")
+        coring = 0
+        for r in range(64, 74):
+            depth_from = _to_decimal(_val(r, 12))
+            if depth_from is None:
+                continue
+            CoringInterval.objects.create(
+                completion_spec=spec,
+                order=coring,
+                depth_from_m=depth_from,
+                coring_mtrg_m=_to_decimal(_val(r, 14)),
+                oh_section_inch=_to_decimal(_val(r, 16)),
+            )
+            coring += 1
+        self.stdout.write(f"  CompletionSpec created, CoringIntervals created: {coring}")
 
 
 def guess_phase_type_simple(cat1_name: str) -> str:
