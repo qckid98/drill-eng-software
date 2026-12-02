@@ -506,6 +506,8 @@ class Command(BaseCommand):
         platform_name = None
         horsepower = None
         floor_height = None
+        capacity = None
+        status = None
 
         for row in ws.iter_rows(min_row=50, max_row=65, values_only=True):
             for idx, cell in enumerate(row):
@@ -525,19 +527,29 @@ class Command(BaseCommand):
                         if c and _to_decimal(c) is not None:
                             floor_height = _to_decimal(c)
                             break
+                # Same labels/cells as import_drilltime_template (B56/F56, B57/F57, B59/F59).
+                if "STATUS RIG" in text:
+                    for c in row[idx + 1:]:
+                        if c:
+                            status = _text(c)
+                            break
+                if "KAPASITAS" in text:
+                    for c in row[idx + 1:]:
+                        if c:
+                            capacity = _text(c)
+                            break
 
         if not platform_name:
             platform_name = "PDSI #04.3"
-        RigSpec.objects.update_or_create(
-            platform_name=platform_name[:100],
-            defaults={
-                "horsepower": horsepower,  # no guess: the template's F56 "TARIF HORSE POWER" is 750, not 1500
-                "floor_height_m": floor_height,
-                # capacity is not on the master sheet; leave whatever the template import wrote
-                "status": "Active",
-                "notes": "Seeded from A.Proposal sheet",
-            },
-        )
+        defaults = {
+            "horsepower": horsepower,  # no guess: the template's F56 "TARIF HORSE POWER" is 750, not 1500
+            "floor_height_m": floor_height,
+            "status": status or "Active",
+            "notes": "Seeded from A.Proposal sheet",
+        }
+        if capacity:
+            defaults["capacity"] = capacity[:100]  # absent on the sheet: keep what the template import wrote
+        RigSpec.objects.update_or_create(platform_name=platform_name[:100], defaults=defaults)
         self.stdout.write(f"  RigSpec seeded: {platform_name}")
 
     # ------------------------------------------------------------------

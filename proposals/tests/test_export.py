@@ -499,6 +499,18 @@ class TestGoldenWorkbook(ReferenceFixtureMixin, TestCase):
         values.close()
         formulas.close()
 
+    def test_package_with_jobs_missing_from_tab1_is_rejected(self):
+        """P1 end to end: Tab 2.0's 36" package lists jobs that have no Tab 1.0
+        duration (#N/A in Tab 2.0!R); the worker must refuse, not export short totals."""
+        template = SectionTemplate.objects.create(
+            name='DRILLING 36"_Vers.A2_Starting Depth', phase_kind=SectionKind.DRILLING, order=9,
+            hole_section=self.holes["36"],
+        )
+        SectionTemplateItem.objects.create(template=template, order=0, activity=self.activity, default_hours=8)
+        apply_template_to_section(self.proposal.casing_sections.get(hole_section=self.holes["36"]), template, replace=True)
+        with override_export_dir(self.tmp.name), self.assertRaisesRegex(ExcelExportError, "Job tanpa durasi"):
+            export_proposal_to_excel(self.proposal)
+
 
 class override_export_dir(override_settings):
     def __init__(self, directory):
@@ -565,3 +577,31 @@ class TestImportCommand(TestCase):
             list(proposal.completion_spec.coring_intervals.values_list("order", "depth_from_m", "coring_mtrg_m", "oh_section_inch")),
             [(0, D("1500"), D("30"), D("8.5")), (1, D("1600"), None, None)],
         )
+
+    def test_master_import_reads_rig_like_template_import(self):
+        """Both importers share the rig row (update_or_create on platform_name):
+        master import must read the same F56/F57/F59 and never wipe capacity."""
+        from openpyxl import Workbook
+
+        from masterdata.management.commands.import_drilltime_master import Command as MasterCommand
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "A.Proposal"
+        labels = [("PLATFORM", "PDSI #04.3"), ("TINGGI RIG FLOOR", 7.62), ("TARIF HORSE POWER", 750),
+                  ("STATUS RIG", "BOR"), ("KAPASITAS RIG", 1500)]
+        for row, (label, value) in enumerate(labels, start=54):
+            ws.cell(row=row, column=2, value=label)
+            ws.cell(row=row, column=6, value=value)
+        rig = RigSpec.objects.create(platform_name="PDSI #04.3", capacity="keep me")
+        cmd = MasterCommand()
+        cmd._import_rig(wb)
+        rig.refresh_from_db()
+        self.assertEqual(
+            (rig.horsepower, rig.capacity, rig.status, rig.floor_height_m), (750, "1500", "BOR", D("7.62"))
+        )
+        ws.cell(row=58, column=2, value="")  # no KAPASITAS label on this sheet
+        ws.cell(row=58, column=6, value=None)
+        cmd._import_rig(wb)
+        rig.refresh_from_db()
+        self.assertEqual(rig.capacity, "1500")  # untouched, not reset to ""
