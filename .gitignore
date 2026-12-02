@@ -41,6 +41,7 @@ staticfiles/
 
 # Audit scratch / reports (keep out of the repo)
 tmp/
+.sisyphus/
 
 # Local scripts
 run.bat
